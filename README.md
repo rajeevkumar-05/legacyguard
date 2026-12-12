@@ -68,6 +68,23 @@ because it came from an *authorised* tool. What was missing was something that k
    `lg_plugin_alarm_t` may connect to it; after start-up the agent may not open the device link or new
    sockets. (Root is still trusted: it may start a process as any `lg_*` type.) **Secure procfs** (the `mkqnximage` default) hides `/proc/<pid>` from other processes.
 
+9. **Stolen-credential defences.** Someone with a *valid* remote login can still only send changes the
+   safety envelope allows, and three more checks limit how they use them:
+   - a **change budget** (plasma: at most 3 remote changes in 24 h). More is refused, and the alarm
+     plugin reports "possible misuse of valid credentials";
+   - an **on-site confirmation zone** (plasma: setpoints warmer than -28 °C). A remote request there is
+     only *held*; it takes effect when someone at the device confirms it on the panel (`lg_panel`, uid
+     1004, access level `local`) within 120 s, and physics is checked again at that moment;
+   - **every change is announced** to on-call staff by the alarm plugin, and changes into the
+     confirmation zone made behind the guard's back are restored, not adopted.
+10. **One guard, many devices.** A **device profile** describes the machine: its names, its Modbus
+    register map, the safe range and rules, high and/or low alarms, the budget and the confirmation zone.
+    [`config/plasma.conf`](config/plasma.conf) (plasma freezer, registers 0..3, high alarm) and
+    [`config/platelet.conf`](config/platelet.conf) (platelet incubator/agitator, 20-24 °C per the
+    [UK Red Book 7.4.1](https://www.jpac.org.uk/guidelines/red-book/chapters/7/7-4/7-4-1/), registers
+    10..13, alarms on both sides, an agitator that must keep running) run on the **same binaries**:
+    `CONF=/data/legacyguard/config/platelet.conf sh run-qnx.sh`.
+
 ## Where QNX is used (for reviewers)
 
 | QNX feature | File | Function / line |
@@ -87,6 +104,9 @@ because it came from an *authorised* tool. What was missing was something that k
 | Plugin as a separate QNX process (message-passing client, own uid, abilities locked) | `plugins/lg_plugin_alarm.c` | `main()` |
 | Security policy: types, `allow_attach`, `channel_connect`, root-only abilities | `config/legacyguard.secpol` | (compiled with `secpolcompile` by `mkqnximage`) |
 | Processes started with security types (`on -T lg_guard_t ...`) | `scripts/run-qnx.sh` | |
+| On-site panel: separate process, access level `local`, type `lg_panel_t`; confirms held changes | `panel/lg_panel.c`, `guard/lg_guard.c` | `main()`, `handle()` (`LG_REQ_LOCAL_CONFIRM`) |
+| Change budget and confirmation zone | `guard/envelope.c` | `lg_env_check_budget()`, `lg_env_needs_confirm()` |
+| Device profile: register map, names, low alarms (one block read over QNX's serial link) | `guard/envelope.c`, `guard/lg_guard.c` | `lg_envelope_load()`, `poll_device()` |
 
 The live dashboard shows the operating system it is running on (from `uname`), so the demo proves it
 runs on QNX.
@@ -100,7 +120,8 @@ agent/    lg_agent (untrusted network agent: web dashboard + JSON API)
 legacy/   lg_legacy (simulated legacy freezer controller)
 web/      dashboard (single HTML file, no external dependencies)
 plugins/  example plugin: lg_plugin_alarm (read-only alarm notifier)
-config/   safety envelopes (plasma freezer, vaccine fridge), access table, QNX security policy
+panel/    lg_panel: the on-site confirmation panel (simulated button at the device)
+config/   device profiles (plasma freezer, platelet incubator, vaccine fridge), access table, QNX security policy
 scripts/  run on QNX, deploy, attack replay, host test
 tests/    unit tests (safety envelope, Modbus framing)
 docs/     plan, QNX setup guide, codelab
@@ -149,13 +170,23 @@ and forwards ports 8080 and 5020 so that `http://localhost:8080/` works in a Win
 | 8 | Kill `lg_guard` | Remote changes are refused; the device **keeps cooling** | verified Dec 12 ("guard unreachable: no change made (fail-safe)"; device holds ≈ -30 °C) |
 | 9 | `pidin` on the target | Each process shows its **own uid and priority** | verified Dec 12 (guard 1001: threads 20/30 FIFO; agent 1002: 10 FIFO) |
 | 10 | Read-only plugin asks to change the setpoint (`lg_plugin_alarm --try-write -31`) | **DENIED**: "has read-only access", audited | verified Dec 12 |
-| 11 | A process with a uid not in `access.conf` (`--uid 1004`) | **DENIED**: "not in the access table"; the plugin exits. *On the secpol image the policy stops it earlier: the plugin type may not even switch to uid 1004* | verified Dec 12 (both images) |
+| 11 | A process with a uid not in `access.conf` (`--uid 1005`) | **DENIED**: "not in the access table"; the plugin exits. *On the secpol image the policy stops it earlier: the plugin type may not even switch uid* | verified Dec 12 with uid 1004, before 1004 became the on-site panel; not re-run with 1005 |
 | 12 | A plugin crashes (`--crash-after-ms 1000`: a real SIGSEGV) | Plugin exits 139 ("Memory fault"); guard, agent and device unaffected; next change ACCEPTED | verified Dec 12 |
 | 13 | *secpol image:* same plugin binary, plugin uid 1003, but **no plugin type** | Cannot reach the guard: connection refused by the policy | verified Dec 12 |
 | 14 | *secpol image:* a fake `lg_guard` without the guard type | "cannot register IPC name 'legacyguard'" | verified Dec 12 |
 | 15 | *secpol image:* a fake `lg_guard` with the plugin type | "cannot open device link: Operation not permitted" | verified Dec 12 |
 | 16 | *secpol image:* attacks 4 and 5 | Still **BLOCKED BY QNX**, now refused by the policy ("Operation not permitted") | verified Dec 12 |
 | 17 | `ls -l /proc/1` on the target | `----------` on every file (secure procfs) | verified Dec 12 |
+| 18 | Stolen login asks for -27.5 °C (dashboard attack 6) | **PENDING**: "held until someone at the device confirms it"; nothing changes | verified Dec 12 |
+| 19 | `sh panel-qnx.sh confirm` on the target | Applied after re-checking physics; audit `CONFIRM` | verified Dec 12 |
+| 20 | A process with the agent's type and uid tries to confirm | **DENIED**: "needs on-site access" | verified Dec 12 |
+| 21 | `panel-qnx.sh cancel`, or no confirmation within the timeout | Discarded; audit `CANCEL` / "not confirmed on site in time" | verified Dec 12 (timeout with a 5 s test copy of the profile) |
+| 22 | Four small "safe" changes in a row (dashboard attack 7) | The 4th remote change **REJECTED** ("budget used up"); one SECURITY notice per minute at most | verified Dec 12 |
+| 23 | Back door sets -26 °C (inside the range, but in the confirmation zone) | **Restored**, not adopted | verified Dec 12 |
+| 24 | Platelet profile: 110 °C, 25 °C, 19 °C, agitator off | All **REJECTED** (range 20-24 °C; agitator must run) | verified Dec 12 |
+| 25 | Platelet profile: back door sets 110 °C, then 18 °C | Both **restored** | verified Dec 12 |
+| 26 | Platelet profile: cabinet below the low alarm limit | ALARM "below the alarm limit" | verified Dec 12 (test copy with a raised low limit) |
+| 27 | Platelet profile, no guard: 110 °C | Obeyed; cabinet warms past 24 °C | verified Dec 12 |
 
 Unit tests (host only): `make host-test`. 24 checks: safety envelope and Modbus framing.
 
@@ -181,6 +212,11 @@ The submission is the QNX build above.
   login can still start a process as `lg_guard_t`. Images built by `mkqnximage` ship users whose password
   equals their name (including `root`) and an sshd that permits root logins (QNX `mkqnximage` docs): a real
   deployment must change these and should start LegacyGuard from the boot script, not a root shell.
+- **Stolen-credential defences are limits, not detection of intent.** The budget counts all remote
+  changes together, not per person (the dashboard has no user accounts yet); the confirmation zone covers
+  the upper limit only; the on-site panel is simulated by a program on the target.
+- **Device profiles** cover devices with one controlled value, one part that must keep running and one
+  measured value. Devices with several independent setpoints need the next step (rules per register).
 - Plugins are trusted to be *what their uid and type say*; the access table and policy decide what they
   may do, not whether their code is correct. A `request` plugin can still make any change the safety
   envelope allows.

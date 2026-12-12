@@ -128,6 +128,10 @@ ssh root@<target-ip> sh /data/legacyguard/scripts/run-qnx.sh
 
 To redeploy, stop LegacyGuard first (`run-qnx.sh stop`): QNX refuses to overwrite a running binary.
 
+Other device profiles run with the same binaries, e.g. the platelet incubator:
+`ssh root@<target-ip> "CONF=/data/legacyguard/config/platelet.conf sh /data/legacyguard/scripts/run-qnx.sh"`.
+The on-site confirmation panel: `ssh root@<target-ip> sh /data/legacyguard/scripts/panel-qnx.sh status|confirm|cancel`.
+
 Pseudo-terminals are available in the default image (`/dev/ptyp0`), so `LINK=fifo` was not needed.
 
 ## 7. Open the dashboard from Windows

@@ -8,6 +8,8 @@ undoes tampering. Then you harden it with QNX's own security features.
 **What you'll learn**
 
 - Building with `qcc` and running on a QNX 8.0 virtual machine (QEMU) from Windows 11 via WSL2
+- Defending against someone with **valid** credentials (change budget, on-site confirmation)
+- Describing any similar legacy device with a **device profile**
 - QNX **message passing** (`name_attach`, `MsgReceive`, `MsgReply`, `name_open`, `MsgSend`)
 - Learning **who is calling** from the kernel (`ConnectClientInfo`)
 - Real-time scheduling: `SCHED_FIFO` priorities, priority inheritance, drift-free periodic polling
@@ -283,6 +285,79 @@ on -T lg_plugin_alarm_t $B/lg_plugin_alarm --out /tmp/lg/c.log --crash-after-ms 
 10 s), give it uid 1004 (`user4` exists on `mkqnximage` images), add `1004 read csv-export` to
 `access.conf`, add a build rule in the `Makefile`, and start it from `scripts/run-qnx.sh`.
 
+## 10b. When the attacker has a valid login (20 min)
+
+Everything so far stops *absurd* commands. But in the November attack the intruders came in through a
+tool the freezers trusted. What if someone with a real login only sends commands the envelope allows?
+Three more rules in the device profile ([`config/plasma.conf`](../config/plasma.conf)):
+
+```
+remote_change_budget   = 3      # at most 3 remote changes...
+remote_change_window_s = 86400  # ...per 24 h
+confirm_above_c   = -28         # warmer than this: someone at the freezer must confirm
+confirm_timeout_s = 120
+```
+
+In `handle()` ([`guard/lg_guard.c`](../guard/lg_guard.c)) a remote setpoint request now passes three
+gates in order: **physics** (the envelope), the **budget**, and the **confirmation zone**. A request into
+the zone is not applied; it is held, and the reply says so:
+
+```
+POST /api/setpoint?c=-27.5
+PENDING  -27.5 C is above -28.0 C: held until someone at the device confirms it (within 120 s);
+         nothing has been changed
+```
+
+The confirmation comes from [`panel/lg_panel.c`](../panel/lg_panel.c), a separate process with its own
+uid (1004) and the access level `local` in `access.conf`. Because the guard learns the caller's uid from
+the kernel (step 6), a hacked agent cannot pretend to be the panel:
+
+```bash
+sh /data/legacyguard/scripts/panel-qnx.sh status    # WAITING: agent (uid 1002) asked for -27.5 C, 118 s left
+sh /data/legacyguard/scripts/panel-qnx.sh confirm   # OK: setpoint -27.5 C confirmed on site and applied
+# the same program run with the agent's type and uid:
+# DENIED: 'agent' (uid 1002) has request access: 'confirm on site' needs on-site access
+```
+
+Two details that matter: physics is checked *again* at confirmation time (the world may have changed),
+and a change into the zone made through the back door is now **restored**, not adopted, so the
+maintenance port cannot skip the panel. The alarm plugin announces every change and every security
+notice; the "possible misuse" notice is rate-limited so a stubborn attacker cannot flood on-call staff.
+
+## 10c. Protect a different device: write a profile (20 min)
+
+LegacyGuard does not know it guards a freezer: the **device profile** tells it. Compare
+[`config/plasma.conf`](../config/plasma.conf) with [`config/platelet.conf`](../config/platelet.conf),
+a platelet incubator/agitator (platelets are kept at 22 ±2 °C with continuous gentle agitation,
+[UK Red Book 7.4.1](https://www.jpac.org.uk/guidelines/red-book/chapters/7/7-4/7-4-1/)):
+
+```
+device_name   = Platelet incubator / agitator
+actuator_name = agitator          # the part that must keep running
+reg_setpoint = 10                 # this controller's Modbus registers
+reg_actuator = 11
+reg_measure  = 12
+reg_running  = 13
+setpoint_min_c = 20
+setpoint_max_c = 24
+alarm_c        = 24
+alarm_low_c    = 20               # too cold is also unsafe here
+```
+
+Run it with the same binaries:
+
+```bash
+CONF=/data/legacyguard/config/platelet.conf sh /data/legacyguard/scripts/run-qnx.sh
+```
+
+The profile's `# sim:` comment starts the matching simulated device; the dashboard relabels itself
+("Remote agitator off", "Alarm outside 20.0 … 24.0 °C") from the profile. 110 °C, 25 °C and 19 °C are
+rejected, "agitator off" is rejected, and a back-door change to 18 °C is restored.
+
+**Your turn:** write `config/blood-fridge.conf` for a red-cell refrigerator. Look up the storage range in
+the Red Book chapter for red cells, choose a register map, and run it with `--kind freezer --setpoint 4`
+in its `# sim:` line. A typo in any key stops the guard from starting: that is on purpose.
+
 ## 11. Security policy: let the OS enforce the architecture (30 min)
 
 So far, the checks live in our code and in file permissions. QNX **security policies** move them into
@@ -306,6 +381,7 @@ The rules that carry the design (condensed; the real file has one rule per line,
 allow_attach lg_guard_t { /dev/name/local/legacyguard };        # only the guard may be the guard
 allow lg_agent_t self:ability { nonroot channel_connect:lg_guard_t,devb_t };
 allow lg_plugin_alarm_t self:ability { nonroot channel_connect:lg_guard_t };
+allow lg_panel_t self:ability { nonroot channel_connect:lg_guard_t };   # the on-site panel (step 10b)
 ```
 
 `channel_connect` limits which types may even open a connection to the guard. So a program with the
