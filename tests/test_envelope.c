@@ -64,6 +64,44 @@ int main(void)
     fclose(f);
     lg_envelope_defaults(&v);
     CHECK(lg_envelope_load(&v, "/tmp/lg_test_env.conf") != 0, "min > max is rejected");
+
+    /* --- defences against valid (stolen) credentials --- */
+    f = fopen("/tmp/lg_test_env.conf", "w");
+    fprintf(f, "remote_change_budget = 3\nremote_change_window_s = 3600\n"
+               "confirm_above_c = -28\nconfirm_timeout_s = 120\n");
+    fclose(f);
+    lg_envelope b;
+    lg_envelope_defaults(&b);
+    CHECK(lg_envelope_load(&b, "/tmp/lg_test_env.conf") == 0, "budget and confirmation keys load");
+    CHECK(b.change_budget == 3 && b.change_window_ms == 3600000u && b.confirm_enabled &&
+              b.confirm_above_x10 == -280 && b.confirm_timeout_ms == 120000u,
+          "budget 3 per 1 h, confirm above -28.0 C, 120 s timeout parsed");
+
+    lg_env_state bs = { -300, 0, { 0 }, 0 };
+    uint64_t t0 = 1000000;
+    CHECK(lg_env_check_budget(&b, &bs, t0, why, sizeof why) == 1, "first remote change is within budget");
+    lg_env_record_change(&b, &bs, t0);
+    lg_env_record_change(&b, &bs, t0 + 10000);
+    lg_env_record_change(&b, &bs, t0 + 20000);
+    CHECK(lg_env_changes_in_window(&b, &bs, t0 + 30000) == 3, "three changes counted in the window");
+    CHECK(lg_env_check_budget(&b, &bs, t0 + 30000, why, sizeof why) == 0,
+          "a fourth remote change within the window is refused");
+    CHECK(strstr(why, "budget used up") != NULL, "...because the budget is used up");
+    CHECK(lg_env_check_budget(&b, &bs, t0 + 3600000u + 1, why, sizeof why) == 1,
+          "after the first change leaves the window, one more is allowed");
+
+    CHECK(lg_env_needs_confirm(&b, -260) == 1, "-26.0 C needs on-site confirmation (above -28 C)");
+    CHECK(lg_env_needs_confirm(&b, -280) == 0, "-28.0 C (the threshold itself) does not");
+    CHECK(lg_env_needs_confirm(&b, -320) == 0, "-32.0 C does not");
+    lg_envelope_defaults(&v);
+    CHECK(lg_env_needs_confirm(&v, -250) == 0 && v.change_budget == 0,
+          "defaults: no confirmation zone and no budget unless the profile sets them");
+
+    f = fopen("/tmp/lg_test_env.conf", "w");
+    fprintf(f, "remote_change_budget = 99\n");
+    fclose(f);
+    lg_envelope_defaults(&v);
+    CHECK(lg_envelope_load(&v, "/tmp/lg_test_env.conf") == 1, "a budget above 32 is an error");
     remove("/tmp/lg_test_env.conf");
 
     printf("\n%s (%d failure%s)\n", fails ? "FAILED" : "ALL PASSED", fails, fails == 1 ? "" : "s");

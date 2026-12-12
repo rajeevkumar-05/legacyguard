@@ -19,11 +19,21 @@ typedef struct {
     int      warning_x10;          /* cabinet temperature that raises a warning    */
     uint32_t alarm_delay_ms;       /* how long above alarm_x10 before alarming     */
     uint32_t poll_period_ms;       /* how often the guard reads the device         */
+    /* --- defences against someone with VALID credentials (all optional) --- */
+    uint32_t change_budget;        /* max accepted remote changes per window, 0 = no limit */
+    uint32_t change_window_ms;     /* the budget window (default 24 h)             */
+    int      confirm_enabled;      /* 1 = setpoints above confirm_above_x10 need   */
+    int      confirm_above_x10;    /*     someone at the device to confirm them    */
+    uint32_t confirm_timeout_ms;   /* an unconfirmed request expires after this    */
 } lg_envelope;
+
+#define LG_ENV_MAX_BUDGET 32
 
 typedef struct {
     int      approved_sp_x10;      /* the setpoint the guard last approved         */
     uint64_t last_change_ms;       /* when it was approved (0 = never)             */
+    uint64_t change_ms[LG_ENV_MAX_BUDGET]; /* times of recent accepted remote changes */
+    unsigned nchanges;             /* how many of change_ms are in use             */
 } lg_env_state;
 
 /* Defaults: fresh frozen plasma must be kept at -25 degC or colder. */
@@ -42,5 +52,18 @@ int  lg_env_check_compressor(const lg_envelope *e, int on, char *reason, size_t 
 
 /* Is a setpoint inside the allowed range at all (used for tamper checks)? */
 int  lg_env_in_range(const lg_envelope *e, int sp_x10);
+
+/*
+ * Change budget: how many remote changes were accepted inside the window that
+ * ends at now_ms. lg_env_check_budget() returns 1 if one more is allowed,
+ * otherwise 0 with a reason. lg_env_record_change() counts an accepted change.
+ */
+unsigned lg_env_changes_in_window(const lg_envelope *e, const lg_env_state *st, uint64_t now_ms);
+int  lg_env_check_budget(const lg_envelope *e, const lg_env_state *st, uint64_t now_ms,
+                         char *reason, size_t n);
+void lg_env_record_change(const lg_envelope *e, lg_env_state *st, uint64_t now_ms);
+
+/* Does this setpoint need on-site confirmation before it is applied? */
+int  lg_env_needs_confirm(const lg_envelope *e, int sp_x10);
 
 #endif /* LG_ENVELOPE_H */

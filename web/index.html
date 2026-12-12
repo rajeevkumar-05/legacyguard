@@ -62,6 +62,14 @@
   .stat { background: var(--panel2); border-radius: 8px; padding: 10px; }
   .stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
   .stat span { font-size: 12px; color: var(--muted); }
+  .meter { height: 8px; background: var(--panel2); border-radius: 4px; margin: 10px 0 4px; overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--cold); transition: width .3s; }
+  .meter i.full { background: var(--bad); }
+  .pend { display: none; margin-top: 10px; padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(242,177,52,.5); background: rgba(242,177,52,.12); color: var(--warn); }
+  .pend.on { display: block; }
+  .pend code { color: var(--text); }
+  .sub3 { font-size: 13px; color: var(--muted); font-weight: 500; margin: 14px 0 4px; }
+  .audit.small { max-height: 170px; }
   table.plug { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
   table.plug th { text-align: left; color: var(--muted); font-weight: 500; padding: 4px 6px; }
   table.plug td { padding: 5px 6px; border-top: 1px solid var(--line); }
@@ -152,6 +160,18 @@
       </div>
     </section>
     <section class="card">
+      <h2>Stolen-login defences</h2>
+      <div class="kv">
+        <span>Remote changes (24 h)</span><span id="budget">--</span>
+        <span>Needs on-site confirmation</span><span id="confZone">--</span>
+      </div>
+      <div class="meter"><i id="budgetBar"></i></div>
+      <div class="pend" id="pend"></div>
+      <div class="note" id="notice"></div>
+      <h3 class="sub3">On-call notifications (from the alarm plugin)</h3>
+      <div class="audit small" id="alerts"></div>
+    </section>
+    <section class="card">
       <h2>Plugins &amp; access (checked by the guard)</h2>
       <table class="plug">
         <thead><tr><th>process</th><th>uid</th><th>access</th><th>calls</th><th>denied</th><th>last seen</th></tr></thead>
@@ -188,6 +208,10 @@
           <span class="sub">An attacker on the device network skips everything: the guard must detect it</span></button>
         <button class="danger" onclick="post('/api/attack/connect')">5 · Hacked agent opens a new network connection
           <span class="sub">Attacker controls the network process and tries to reach out</span></button>
+        <button class="danger" onclick="setSp(-26)">6 · Stolen login: warm the freezer to −26 °C
+          <span class="sub">Valid credentials, a "safe" value, close to the limit</span></button>
+        <button class="danger" id="btnFiddle" onclick="fiddle()">7 · Stolen login: keep making "safe" changes
+          <span class="sub">Four small changes in a row, each one inside the envelope</span></button>
       </div>
     </section>
     <section class="card">
@@ -228,6 +252,23 @@ async function post(url) {
   refresh();
 }
 function setSp(c) { post('/api/setpoint?c=' + encodeURIComponent(c)); }
+
+// Attack 7: someone with a valid login makes small "safe" changes, one after
+// another (5.5 s apart, to respect the rate limit). Each passes the envelope;
+// the change budget is what stops the pattern.
+let fiddling = false;
+async function fiddle() {
+  if (fiddling) return;
+  fiddling = true;
+  const btn = $('btnFiddle'), vals = [-31, -32, -31, -32];
+  for (let i = 0; i < vals.length; i++) {
+    btn.querySelector('.sub').textContent = 'Sending change ' + (i + 1) + ' of 4 (' + vals[i] + ' °C)…';
+    await post('/api/setpoint?c=' + vals[i]);
+    if (i < vals.length - 1) await new Promise(r => setTimeout(r, 5500));
+  }
+  btn.querySelector('.sub').textContent = 'Four small changes in a row, each one inside the envelope';
+  fiddling = false;
+}
 
 // The maintenance-port attack does NOT go through lg_agent: it comes from an
 // attacker who can reach the legacy device's own (unauthenticated) port 5020.
@@ -328,6 +369,19 @@ function render(s) {
     $('sTam').textContent = g.tamper_restores; $('sPoll').textContent = g.polls;
     $('sPer').textContent = g.poll_period_ms; $('sJit').textContent = g.max_jitter_us;
     const cl = g.clients || [];
+    $('budget').textContent = g.budget_max ? g.budget_used + ' of ' + g.budget_max + ' used' : 'no limit';
+    const bb = $('budgetBar');
+    bb.style.width = g.budget_max ? Math.min(100, 100 * g.budget_used / g.budget_max) + '%' : '0';
+    bb.className = g.budget_max && g.budget_used >= g.budget_max ? 'full' : '';
+    $('confZone').textContent = g.confirm_enabled ? 'above ' + g.confirm_above_c.toFixed(1) + ' °C' : 'never';
+    const pd = $('pend');
+    if (g.pending) {
+      pd.className = 'pend on';
+      pd.innerHTML = '⏳ ' + esc(g.pending.by) + ' asked for <b>' + g.pending.setpoint_c.toFixed(1) +
+        ' °C</b>. Nothing has changed: it waits ' + g.pending.left_s +
+        ' s for someone at the freezer (<code>lg_panel confirm</code>).';
+    } else { pd.className = 'pend'; pd.textContent = ''; }
+    $('notice').textContent = g.notice ? 'Latest security notice: ' + g.notice : 'No security notices.';
     $('plugins').innerHTML = cl.map(c => {
       const seen = c.last_seen_ms_ago < 0 ? 'never' : c.last_seen_ms_ago < 2000 ? 'live' : Math.round(c.last_seen_ms_ago / 1000) + ' s ago';
       return '<tr><td>' + esc(c.name) + '</td><td>' + c.uid + '</td><td class="acc-' + (c.access === 'request' ? 'request' : 'read') + '">' +
@@ -338,6 +392,13 @@ function render(s) {
     ['envRange', 'envStep', 'envAlarm'].forEach(id => $(id).textContent = 'none');
     $('envComp').textContent = 'allowed (nothing checks)';
   }
+
+  $('alerts').innerHTML = (s.alerts || []).map(line => {
+    const m = line.match(/^(\S+)\s+NOTIFY\s+(.*)$/);
+    if (!m) return '<div>' + esc(line) + '</div>';
+    const time = m[1].replace(/^.*T/, '').replace('Z', '');
+    return '<div><span style="color:var(--muted)">' + esc(time) + '</span> ' + esc(m[2]) + '</div>';
+  }).join('') || '<div style="color:var(--muted)">none yet</div>';
 
   $('audit').innerHTML = (s.audit || []).map(line => {
     const m = line.match(/^(\S+)\s+(\S+)\s+(.*)$/);

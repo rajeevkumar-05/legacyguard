@@ -15,6 +15,9 @@
 #define LG_REQ_SET_SETPOINT    (LG_MSG_BASE + 2)
 #define LG_REQ_SET_COMPRESSOR  (LG_MSG_BASE + 3)
 #define LG_REQ_ACK_ALARM       (LG_MSG_BASE + 4)
+#define LG_REQ_LOCAL_CONFIRM   (LG_MSG_BASE + 5)  /* on-site panel: apply the pending change */
+#define LG_REQ_LOCAL_CANCEL    (LG_MSG_BASE + 6)  /* on-site panel: discard it              */
+#define LG_REQ_TYPES           7                  /* request types are BASE+0 .. BASE+6     */
 
 /*
  * Access levels. The guard learns each caller's uid from the QNX kernel
@@ -25,6 +28,8 @@
 #define LG_ACCESS_READ     1   /* status only: temperature, alarms, audit   */
 #define LG_ACCESS_REQUEST  2   /* may also request changes (still checked   */
                                /* against the safety envelope)              */
+#define LG_ACCESS_LOCAL    3   /* the on-site panel: may also confirm or    */
+                               /* cancel changes that need confirmation     */
 #define LG_MAX_CLIENTS     6
 
 typedef struct {
@@ -39,6 +44,7 @@ typedef struct {
 #define LG_RESULT_DEVICE    2
 #define LG_RESULT_BADREQ    3
 #define LG_RESULT_DENIED    4   /* caller's access level does not allow it */
+#define LG_RESULT_PENDING   5   /* accepted for now, but waits for on-site confirmation */
 
 #define LG_ALARM_NONE       0
 #define LG_ALARM_WARNING    1
@@ -77,6 +83,19 @@ typedef struct {
         uint32_t last_seen_ms_ago; /* 0xFFFFFFFF = never */
     } clients[LG_MAX_CLIENTS];
     uint32_t denied_unknown;       /* calls from uids not in the access table */
+    /* defences against misuse of valid credentials */
+    uint32_t change_seq;           /* +1 for every change applied to the device */
+    char     last_change[96];      /* e.g. "setpoint -30.0 -> -32.0 C by agent (uid 1002)" */
+    uint8_t  budget_used;          /* remote changes in the current window      */
+    uint8_t  budget_max;           /* 0 = no budget configured                  */
+    uint8_t  pending;              /* 1 = a change waits for on-site confirmation */
+    uint8_t  confirm_enabled;
+    int16_t  pending_sp_x10;
+    int16_t  confirm_above_x10;
+    uint32_t pending_left_ms;
+    char     pending_by[48];
+    uint32_t notice_seq;           /* +1 for every security notice              */
+    char     notice[120];          /* latest security notice                    */
 } lg_status;
 
 typedef struct {

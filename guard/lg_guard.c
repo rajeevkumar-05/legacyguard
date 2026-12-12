@@ -52,7 +52,7 @@ typedef struct {
     char name[24];
     uint32_t calls, denied;
     uint64_t last_seen_ms;
-    uint64_t last_deny_audit_ms[5]; /* per request type (index type - LG_MSG_BASE; 0 = other) */
+    uint64_t last_deny_audit_ms[LG_REQ_TYPES]; /* per request type (index type - LG_MSG_BASE; 0 = other) */
 } lg_client;
 static lg_client g_clients[LG_MAX_CLIENTS];
 static int g_nclients;
@@ -62,6 +62,15 @@ static uint64_t g_last_unknown_audit_ms; /* one shared limit for ALL unknown cal
 
 static uint64_t g_over_alarm_since;
 static int g_fail_streak;
+
+/* A change that waits for someone at the device to confirm it. */
+static struct {
+    int active;
+    int sp_x10;
+    uint64_t since_ms;
+    char by[48];
+} g_pend;
+static uint64_t g_misuse_notice_ms; /* last "possible misuse" notice (rate-limited) */
 
 static void audit(const char *level, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));
@@ -107,6 +116,41 @@ static void set_alarm(int state, const char *text)
     snprintf(g_st.alarm_text, sizeof g_st.alarm_text, "%s", text);
 }
 
+/* A security notice: audited, counted, and shown to plugins and the dashboard. */
+static void notice(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void notice(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(g_st.notice, sizeof g_st.notice, fmt, ap);
+    va_end(ap);
+    g_st.notice_seq++;
+    audit("SECURITY", "%s", g_st.notice);
+}
+
+/* Write an approved setpoint to the device and remember it. Called with g_mu held. */
+static int apply_setpoint(int sp, int remote, const char *who)
+{
+    if (lg_mb_write(&g_link, LG_MB_SLAVE_ID, LG_REG_SETPOINT, (uint16_t)(int16_t)sp,
+                    IO_TIMEOUT_MS) != 0) {
+        return -1;
+    }
+    char a[16], b[16];
+    lg_fmt_c10(a, sizeof a, g_est.approved_sp_x10);
+    lg_fmt_c10(b, sizeof b, sp);
+    uint64_t now = lg_now_ms();
+    g_est.approved_sp_x10 = sp;
+    g_est.last_change_ms = now;
+    if (remote) {
+        lg_env_record_change(&g_env, &g_est, now);
+    }
+    g_st.device_setpoint_x10 = (int16_t)sp;
+    g_st.accepted++;
+    g_st.change_seq++;
+    snprintf(g_st.last_change, sizeof g_st.last_change, "setpoint %.8s -> %.8s C by %.60s", a, b, who);
+    return 0;
+}
+
 /* Called with g_mu held. */
 static void poll_device(void)
 {
@@ -139,7 +183,7 @@ static void poll_device(void)
     if (dev_sp != g_est.approved_sp_x10) {
         lg_fmt_c10(a, sizeof a, dev_sp);
         lg_fmt_c10(b, sizeof b, g_est.approved_sp_x10);
-        if (lg_env_in_range(&g_env, dev_sp)) {
+        if (lg_env_in_range(&g_env, dev_sp) && !lg_env_needs_confirm(&g_env, dev_sp)) {
             audit("LOCAL", "setpoint changed outside LegacyGuard to %s C (inside envelope): adopted", a);
             g_est.approved_sp_x10 = dev_sp;
         } else if (lg_mb_write(&g_link, LG_MB_SLAVE_ID, LG_REG_SETPOINT,
@@ -159,6 +203,14 @@ static void poll_device(void)
             g_st.compressor_enable = 1;
             audit("TAMPER", "compressor was disabled behind the guard: re-enabled");
         }
+    }
+
+    /* An unconfirmed change expires: nothing was applied, so nothing to undo. */
+    if (g_pend.active && lg_now_ms() - g_pend.since_ms >= g_env.confirm_timeout_ms) {
+        lg_fmt_c10(b, sizeof b, g_pend.sp_x10);
+        g_pend.active = 0;
+        notice("change to %s C requested by %s was not confirmed on site in time: discarded", b,
+               g_pend.by);
     }
 
     /* Temperature alarm, independent of the network and of the device's own logic. */
@@ -253,6 +305,7 @@ static int load_access(const char *path)
         }
         int level = strcmp(lvl, "read") == 0      ? LG_ACCESS_READ
                     : strcmp(lvl, "request") == 0 ? LG_ACCESS_REQUEST
+                    : strcmp(lvl, "local") == 0   ? LG_ACCESS_LOCAL
                                                   : -1;
         if (level < 0) {
             fclose(f);
@@ -284,9 +337,23 @@ static lg_client *find_client(int uid)
     return NULL;
 }
 
+static const char *level_name(int level)
+{
+    return level == LG_ACCESS_LOCAL     ? "on-site"
+           : level == LG_ACCESS_REQUEST ? "request"
+           : level == LG_ACCESS_READ    ? "read-only"
+                                        : "no";
+}
+
 static int needed_level(uint16_t type)
 {
-    return type == LG_REQ_STATUS ? LG_ACCESS_READ : LG_ACCESS_REQUEST;
+    if (type == LG_REQ_STATUS) {
+        return LG_ACCESS_READ;
+    }
+    if (type == LG_REQ_LOCAL_CONFIRM || type == LG_REQ_LOCAL_CANCEL) {
+        return LG_ACCESS_LOCAL;
+    }
+    return LG_ACCESS_REQUEST;
 }
 
 static const char *req_name(uint16_t type)
@@ -296,6 +363,8 @@ static const char *req_name(uint16_t type)
     case LG_REQ_SET_SETPOINT: return "set setpoint";
     case LG_REQ_SET_COMPRESSOR: return "set compressor";
     case LG_REQ_ACK_ALARM: return "acknowledge alarm";
+    case LG_REQ_LOCAL_CONFIRM: return "confirm on site";
+    case LG_REQ_LOCAL_CANCEL: return "cancel on site";
     default: return "unknown request";
     }
 }
@@ -321,6 +390,20 @@ static void fill_status(lg_reply *rep)
         g_st.clients[i].last_seen_ms_ago = ago > 0xFFFFFFFEu ? 0xFFFFFFFFu : (uint32_t)ago;
     }
     g_st.denied_unknown = g_denied_unknown;
+    g_st.budget_max = (uint8_t)g_env.change_budget;
+    g_st.budget_used = (uint8_t)lg_env_changes_in_window(&g_env, &g_est, now);
+    g_st.confirm_enabled = (uint8_t)g_env.confirm_enabled;
+    g_st.confirm_above_x10 = (int16_t)g_env.confirm_above_x10;
+    g_st.pending = (uint8_t)g_pend.active;
+    g_st.pending_sp_x10 = (int16_t)(g_pend.active ? g_pend.sp_x10 : 0);
+    if (g_pend.active) {
+        uint64_t age = now - g_pend.since_ms;
+        g_st.pending_left_ms = age >= g_env.confirm_timeout_ms ? 0 : (uint32_t)(g_env.confirm_timeout_ms - age);
+        snprintf(g_st.pending_by, sizeof g_st.pending_by, "%s", g_pend.by);
+    } else {
+        g_st.pending_left_ms = 0;
+        g_st.pending_by[0] = '\0';
+    }
     rep->status = g_st;
 }
 
@@ -357,8 +440,8 @@ static void handle(const lg_request *req, lg_reply *rep, int client_uid)
         } else {
             cl->denied++;
             snprintf(rep->reason, sizeof rep->reason,
-                     "'%s' (uid %d) has %s access: '%s' needs request access", cl->name,
-                     client_uid, cl->level == LG_ACCESS_READ ? "read-only" : "no", req_name(req->type));
+                     "'%s' (uid %d) has %s access: '%s' needs %s access", cl->name,
+                     client_uid, level_name(cl->level), req_name(req->type), level_name(need));
         }
         /* Every refusal is counted (shown on the dashboard). The audit log gets
          * at most one line every 10 s per (known client, request type), and one
@@ -366,7 +449,7 @@ static void handle(const lg_request *req, lg_reply *rep, int client_uid)
          * keep retrying (even several uids taking turns) cannot flood it. */
         uint64_t now = lg_now_ms();
         unsigned t = (unsigned)(req->type - LG_MSG_BASE);
-        uint64_t *last = cl != NULL ? &cl->last_deny_audit_ms[t < 5 ? t : 0]
+        uint64_t *last = cl != NULL ? &cl->last_deny_audit_ms[t < LG_REQ_TYPES ? t : 0]
                                     : &g_last_unknown_audit_ms;
         if (*last == 0 || now - *last >= DENY_AUDIT_EVERY_MS) {
             audit("DENY", "%s by %s: %s", req_name(req->type), origin, rep->reason);
@@ -388,24 +471,88 @@ static void handle(const lg_request *req, lg_reply *rep, int client_uid)
 
     case LG_REQ_SET_SETPOINT: {
         int sp = req->value;
+        int remote = cl->level < LG_ACCESS_LOCAL; /* the on-site panel is not "remote" */
+        uint64_t now = lg_now_ms();
         lg_fmt_c10(v, sizeof v, sp);
-        if (!lg_env_check_setpoint(&g_env, &g_est, sp, lg_now_ms(), rep->reason,
-                                   sizeof rep->reason)) {
+        /* 1. physics: is this change safe at all? (applies to everyone) */
+        if (!lg_env_check_setpoint(&g_env, &g_est, sp, now, rep->reason, sizeof rep->reason)) {
             rep->result = LG_RESULT_REJECTED;
             g_st.rejected++;
             audit("REJECT", "setpoint %s C requested by %s: %s", v, origin, rep->reason);
-        } else if (lg_mb_write(&g_link, LG_MB_SLAVE_ID, LG_REG_SETPOINT,
-                               (uint16_t)(int16_t)sp, IO_TIMEOUT_MS) != 0) {
+            break;
+        }
+        /* 2. budget: valid credentials making "safe" change after "safe" change */
+        if (remote && !lg_env_check_budget(&g_env, &g_est, now, rep->reason, sizeof rep->reason)) {
+            rep->result = LG_RESULT_REJECTED;
+            g_st.rejected++;
+            audit("REJECT", "setpoint %s C requested by %s: %s", v, origin, rep->reason);
+            /* tell people once a minute at most: every refusal is still audited above */
+            if (g_misuse_notice_ms == 0 || now - g_misuse_notice_ms >= 60000u) {
+                notice("possible misuse of valid credentials: %s keeps changing the setpoint "
+                       "(budget of %u remote changes used up)", cl->name, (unsigned)g_env.change_budget);
+                g_misuse_notice_ms = now;
+            }
+            break;
+        }
+        /* 3. near the limit: a remote request alone is not enough, someone must be there */
+        if (remote && lg_env_needs_confirm(&g_env, sp)) {
+            char lim[16];
+            lg_fmt_c10(lim, sizeof lim, g_env.confirm_above_x10);
+            g_pend.active = 1;
+            g_pend.sp_x10 = sp;
+            g_pend.since_ms = now;
+            snprintf(g_pend.by, sizeof g_pend.by, "%s (uid %d)", cl->name, client_uid);
+            rep->result = LG_RESULT_PENDING;
+            snprintf(rep->reason, sizeof rep->reason,
+                     "%s C is above %s C: held until someone at the device confirms it "
+                     "(within %u s); nothing has been changed",
+                     v, lim, (unsigned)(g_env.confirm_timeout_ms / 1000u));
+            notice("on-site confirmation needed: %s asked for %s C", g_pend.by, v);
+            break;
+        }
+        char who[64];
+        snprintf(who, sizeof who, "%s (uid %d)", cl->name, client_uid);
+        if (apply_setpoint(sp, remote, who) != 0) {
             rep->result = LG_RESULT_DEVICE;
             snprintf(rep->reason, sizeof rep->reason, "device did not acknowledge the write");
             audit("ERROR", "setpoint %s C requested by %s: device write failed", v, origin);
         } else {
-            g_est.approved_sp_x10 = sp;
-            g_est.last_change_ms = lg_now_ms();
-            g_st.device_setpoint_x10 = (int16_t)sp;
-            g_st.accepted++;
             audit("ACCEPT", "setpoint %s C requested by %s", v, origin);
         }
+        break;
+    }
+
+    case LG_REQ_LOCAL_CONFIRM:
+    case LG_REQ_LOCAL_CANCEL: {
+        if (!g_pend.active) {
+            rep->result = LG_RESULT_REJECTED;
+            snprintf(rep->reason, sizeof rep->reason, "nothing is waiting for confirmation");
+            break;
+        }
+        lg_fmt_c10(v, sizeof v, g_pend.sp_x10);
+        if (req->type == LG_REQ_LOCAL_CANCEL) {
+            g_pend.active = 0;
+            snprintf(rep->reason, sizeof rep->reason, "change to %s C cancelled on site", v);
+            audit("CANCEL", "change to %s C requested by %s was cancelled on site by %s", v,
+                  g_pend.by, origin);
+            break;
+        }
+        /* the world may have moved on: check physics again before applying */
+        if (!lg_env_check_setpoint(&g_env, &g_est, g_pend.sp_x10, lg_now_ms(), rep->reason,
+                                   sizeof rep->reason)) {
+            rep->result = LG_RESULT_REJECTED;
+            break; /* still pending: the panel can try again or cancel */
+        }
+        char who[96];
+        snprintf(who, sizeof who, "%s, confirmed on site", g_pend.by);
+        if (apply_setpoint(g_pend.sp_x10, 1, who) != 0) {
+            rep->result = LG_RESULT_DEVICE;
+            snprintf(rep->reason, sizeof rep->reason, "device did not acknowledge the write");
+            break;
+        }
+        snprintf(rep->reason, sizeof rep->reason, "setpoint %s C confirmed on site and applied", v);
+        audit("CONFIRM", "setpoint %s C requested by %s, confirmed on site by %s", v, g_pend.by, origin);
+        g_pend.active = 0;
         break;
     }
 
@@ -416,12 +563,27 @@ static void handle(const lg_request *req, lg_reply *rep, int client_uid)
             g_st.rejected++;
             audit("REJECT", "compressor %s requested by %s: %s", on ? "ON" : "OFF", origin,
                   rep->reason);
+        } else if (on == g_st.compressor_enable) {
+            snprintf(rep->reason, sizeof rep->reason, "compressor already %s: nothing to change",
+                     on ? "on" : "off");
+        } else if (cl->level < LG_ACCESS_LOCAL &&
+                   !lg_env_check_budget(&g_env, &g_est, lg_now_ms(), rep->reason, sizeof rep->reason)) {
+            rep->result = LG_RESULT_REJECTED;
+            g_st.rejected++;
+            audit("REJECT", "compressor %s requested by %s: %s", on ? "ON" : "OFF", origin,
+                  rep->reason);
         } else if (lg_mb_write(&g_link, LG_MB_SLAVE_ID, LG_REG_COMP_ENABLE, (uint16_t)on,
                                IO_TIMEOUT_MS) != 0) {
             rep->result = LG_RESULT_DEVICE;
             snprintf(rep->reason, sizeof rep->reason, "device did not acknowledge the write");
         } else {
+            if (cl->level < LG_ACCESS_LOCAL) {
+                lg_env_record_change(&g_env, &g_est, lg_now_ms());
+            }
             g_st.accepted++;
+            g_st.change_seq++;
+            snprintf(g_st.last_change, sizeof g_st.last_change, "compressor %s by %.24s (uid %d)",
+                     on ? "ON" : "OFF", cl->name, client_uid);
             g_st.compressor_enable = (uint8_t)on;
             audit("ACCEPT", "compressor %s requested by %s", on ? "ON" : "OFF", origin);
         }
@@ -509,7 +671,7 @@ int main(int argc, char **argv)
     }
     for (int i = 0; i < g_nclients; i++) {
         lg_log(WHO, "access: uid %d '%s' -> %s", g_clients[i].uid, g_clients[i].name,
-               g_clients[i].level == LG_ACCESS_REQUEST ? "request" : "read-only");
+               level_name(g_clients[i].level));
     }
 
     pthread_mutexattr_t ma;

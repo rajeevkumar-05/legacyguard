@@ -220,10 +220,26 @@ static void add_guard_json(sbuf *b, const lg_reply *rep)
         sb_add(b, "%s{\"uid\":%u,\"name\":\"%s\",\"access\":\"%s\",\"calls\":%u,"
                   "\"denied\":%u,\"last_seen_ms_ago\":%ld}",
                i ? "," : "", s->clients[i].uid, name,
-               s->clients[i].level == LG_ACCESS_REQUEST ? "request" : "read-only",
+               s->clients[i].level == LG_ACCESS_LOCAL     ? "on-site"
+               : s->clients[i].level == LG_ACCESS_REQUEST ? "request"
+                                                          : "read-only",
                s->clients[i].calls, s->clients[i].denied, ago);
     }
-    sb_add(b, "]}");
+    sb_add(b, "],");
+    char last[200], note[260], by[100];
+    lg_json_escape(last, sizeof last, s->last_change);
+    lg_json_escape(note, sizeof note, s->notice);
+    lg_json_escape(by, sizeof by, s->pending_by);
+    sb_add(b, "\"change_seq\":%u,\"last_change\":\"%s\",\"budget_used\":%u,\"budget_max\":%u,"
+              "\"confirm_enabled\":%u,\"confirm_above_c\":%.1f,\"notice_seq\":%u,\"notice\":\"%s\",",
+           s->change_seq, last, s->budget_used, s->budget_max, s->confirm_enabled,
+           s->confirm_above_x10 / 10.0, s->notice_seq, note);
+    if (s->pending) {
+        sb_add(b, "\"pending\":{\"setpoint_c\":%.1f,\"by\":\"%s\",\"left_s\":%u}}",
+               s->pending_sp_x10 / 10.0, by, (unsigned)(s->pending_left_ms / 1000u));
+    } else {
+        sb_add(b, "\"pending\":null}");
+    }
 }
 
 static void add_result_json(sbuf *b, int ok, const char *verdict, const char *reason,
@@ -236,6 +252,36 @@ static void add_result_json(sbuf *b, int ok, const char *verdict, const char *re
 }
 
 /* ---------------- API ---------------- */
+
+/* Append the last max lines of a log file as JSON strings, newest first. */
+static void add_lines_json(sbuf *b, const char *path, int max)
+{
+    size_t n = 0;
+    char *log = read_file(path, &n);
+    if (log == NULL) {
+        return;
+    }
+    int count = 0;
+    char *end = log + n;
+    while (end > log && count < max) {
+        while (end > log && (end[-1] == '\n')) {
+            *--end = '\0';
+        }
+        char *start = end;
+        while (start > log && start[-1] != '\n') {
+            start--;
+        }
+        if (start == end) {
+            break;
+        }
+        char esc[1200];
+        lg_json_escape(esc, sizeof esc, start);
+        sb_add(b, "%s\"%s\"", count ? "," : "", esc);
+        count++;
+        end = start;
+    }
+    free(log);
+}
 
 static void api_state(int c)
 {
@@ -263,30 +309,9 @@ static void api_state(int c)
     sb_add(&b, ",\"plant\":%s,\"audit\":[", (plant != NULL && n > 0) ? plant : "null");
     free(plant);
 
-    char *log = read_file(LG_AUDIT_LOG, &n);
-    if (log != NULL) {
-        /* last 40 lines, newest first */
-        int count = 0;
-        char *end = log + n;
-        while (end > log && count < 40) {
-            while (end > log && (end[-1] == '\n')) {
-                *--end = '\0';
-            }
-            char *start = end;
-            while (start > log && start[-1] != '\n') {
-                start--;
-            }
-            if (start == end) {
-                break;
-            }
-            char esc[1200];
-            lg_json_escape(esc, sizeof esc, start);
-            sb_add(&b, "%s\"%s\"", count ? "," : "", esc);
-            count++;
-            end = start;
-        }
-        free(log);
-    }
+    add_lines_json(&b, LG_AUDIT_LOG, 40);
+    sb_add(&b, "],\"alerts\":[");
+    add_lines_json(&b, LG_RUN_DIR "/alerts.log", 12); /* what the alarm plugin told on-call staff */
     sb_add(&b, "]}");
     respond_json(c, 200, &b);
     free(b.p);
@@ -316,8 +341,10 @@ static void api_setpoint(int c, const char *path, const char *origin)
             add_result_json(&b, rep.result == LG_RESULT_OK,
                             rep.result == LG_RESULT_OK ? "ACCEPTED"
                             : rep.result == LG_RESULT_REJECTED ? "REJECTED"
-                            : rep.result == LG_RESULT_DENIED ? "DENIED" : "ERROR",
-                            rep.reason, "agent -> guard -> device");
+                            : rep.result == LG_RESULT_DENIED ? "DENIED"
+                            : rep.result == LG_RESULT_PENDING ? "PENDING" : "ERROR",
+                            rep.reason, rep.result == LG_RESULT_PENDING ? "agent -> guard (held: waits for the on-site panel)"
+                                        : rep.result == LG_RESULT_OK ? "agent -> guard -> device" : "agent -> guard (stopped)");
         }
     }
     respond_json(c, 200, &b);
@@ -348,8 +375,10 @@ static void api_compressor(int c, const char *path, const char *origin)
             add_result_json(&b, rep.result == LG_RESULT_OK,
                             rep.result == LG_RESULT_OK ? "ACCEPTED"
                             : rep.result == LG_RESULT_REJECTED ? "REJECTED"
-                            : rep.result == LG_RESULT_DENIED ? "DENIED" : "ERROR",
-                            rep.reason, "agent -> guard -> device");
+                            : rep.result == LG_RESULT_DENIED ? "DENIED"
+                            : rep.result == LG_RESULT_PENDING ? "PENDING" : "ERROR",
+                            rep.reason, rep.result == LG_RESULT_PENDING ? "agent -> guard (held: waits for the on-site panel)"
+                                        : rep.result == LG_RESULT_OK ? "agent -> guard -> device" : "agent -> guard (stopped)");
         }
     }
     respond_json(c, 200, &b);

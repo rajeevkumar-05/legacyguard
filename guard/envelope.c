@@ -20,6 +20,10 @@ void lg_envelope_defaults(lg_envelope *e)
     e->warning_x10 = -270;       /* warn when warmer than -27.0 degC      */
     e->alarm_delay_ms = 2000;
     e->poll_period_ms = 250;
+    e->change_budget = 0;            /* off unless the profile sets it        */
+    e->change_window_ms = 86400000u; /* 24 h                                  */
+    e->confirm_enabled = 0;
+    e->confirm_timeout_ms = 120000u; /* 2 min                                 */
 }
 
 static char *trim(char *s)
@@ -97,6 +101,32 @@ int lg_envelope_load(lg_envelope *e, const char *path)
             rc = set_u32(&e->alarm_delay_ms, v);
         } else if (strcmp(k, "poll_period_ms") == 0) {
             rc = set_u32(&e->poll_period_ms, v);
+        } else if (strcmp(k, "remote_change_budget") == 0) {
+            rc = set_u32(&e->change_budget, v);
+            if (rc == 0 && e->change_budget > LG_ENV_MAX_BUDGET) {
+                rc = -1;
+            }
+        } else if (strcmp(k, "remote_change_window_s") == 0) {
+            uint32_t s = 0;
+            rc = set_u32(&s, v);
+            if (rc == 0 && (s == 0 || s > 86400u)) {
+                rc = -1;
+            }
+            if (rc == 0) {
+                e->change_window_ms = s * 1000u;
+            }
+        } else if (strcmp(k, "confirm_above_c") == 0) {
+            rc = set_c10(&e->confirm_above_x10, v);
+            e->confirm_enabled = (rc == 0);
+        } else if (strcmp(k, "confirm_timeout_s") == 0) {
+            uint32_t s = 0;
+            rc = set_u32(&s, v);
+            if (rc == 0 && (s == 0 || s > 3600u)) {
+                rc = -1;
+            }
+            if (rc == 0) {
+                e->confirm_timeout_ms = s * 1000u;
+            }
         } else {
             rc = -1; /* unknown keys are errors: a typo must not silently weaken safety */
         }
@@ -115,6 +145,58 @@ int lg_envelope_load(lg_envelope *e, const char *path)
 int lg_env_in_range(const lg_envelope *e, int sp)
 {
     return sp >= e->sp_min_x10 && sp <= e->sp_max_x10;
+}
+
+unsigned lg_env_changes_in_window(const lg_envelope *e, const lg_env_state *st, uint64_t now_ms)
+{
+    unsigned c = 0;
+    for (unsigned i = 0; i < st->nchanges; i++) {
+        if (now_ms - st->change_ms[i] < e->change_window_ms) {
+            c++;
+        }
+    }
+    return c;
+}
+
+int lg_env_check_budget(const lg_envelope *e, const lg_env_state *st, uint64_t now_ms,
+                        char *reason, size_t n)
+{
+    if (e->change_budget == 0) {
+        snprintf(reason, n, "no change budget configured");
+        return 1;
+    }
+    unsigned used = lg_env_changes_in_window(e, st, now_ms);
+    if (used >= e->change_budget) {
+        snprintf(reason, n,
+                 "remote change budget used up: %u remote changes in the last %u h; "
+                 "further changes must be made on site",
+                 used, (unsigned)(e->change_window_ms / 3600000u));
+        return 0;
+    }
+    snprintf(reason, n, "within change budget (%u of %u used)", used, (unsigned)e->change_budget);
+    return 1;
+}
+
+void lg_env_record_change(const lg_envelope *e, lg_env_state *st, uint64_t now_ms)
+{
+    /* drop entries outside the window, then append (oldest dropped if full) */
+    unsigned k = 0;
+    for (unsigned i = 0; i < st->nchanges; i++) {
+        if (now_ms - st->change_ms[i] < e->change_window_ms) {
+            st->change_ms[k++] = st->change_ms[i];
+        }
+    }
+    if (k == LG_ENV_MAX_BUDGET) {
+        memmove(st->change_ms, st->change_ms + 1, (LG_ENV_MAX_BUDGET - 1) * sizeof st->change_ms[0]);
+        k--;
+    }
+    st->change_ms[k++] = now_ms;
+    st->nchanges = k;
+}
+
+int lg_env_needs_confirm(const lg_envelope *e, int sp)
+{
+    return e->confirm_enabled && sp > e->confirm_above_x10;
 }
 
 int lg_env_check_setpoint(const lg_envelope *e, const lg_env_state *st,

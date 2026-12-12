@@ -5,7 +5,10 @@
  * QNX message passing exactly like lg_agent does, and the guard decides what
  * it may do from the plugin's uid (reported by the kernel) and the access
  * table (config/access.conf). This plugin has READ-ONLY access: it watches the
- * guard's status and records alarm changes for the on-call team. It cannot
+ * guard's status and notifies the on-call team of alarms, of EVERY change made
+ * to the device, of security notices (e.g. a change budget used up) and of
+ * changes waiting for on-site confirmation, so that a person with valid but
+ * stolen credentials cannot change things quietly. It cannot
  * change the device, and if it crashes, the guard and the device carry on
  * (each is its own process; QNX isolates them).
  *
@@ -118,7 +121,8 @@ int main(int argc, char **argv)
     }
 
     lg_log(WHO, "watching the guard every %d ms, notifications -> %s", period, out);
-    int last = -1, guard_up = -1;
+    int last = -1, guard_up = -1, first = 1;
+    uint32_t last_change = 0, last_notice = 0;
     uint64_t started = lg_now_ms();
     for (;;) {
         if (crash_after_ms >= 0 && lg_now_ms() - started >= (uint64_t)crash_after_ms) {
@@ -138,6 +142,26 @@ int main(int argc, char **argv)
                 fprintf(f, "%s NOTIFY guard %s\n", ts, ok ? "reachable" : "UNREACHABLE: device runs on its own thermostat");
             }
             guard_up = ok;
+        }
+        if (ok && first) { /* don't replay what happened before we started */
+            last_change = rep.status.change_seq;
+            last_notice = rep.status.notice_seq;
+            first = 0;
+        }
+        /* notices first: a confirmation request comes before the change it led to */
+        if (ok && rep.status.notice_seq != last_notice) {
+            char ts[32];
+            lg_timestamp(ts, sizeof ts);
+            fprintf(f, "%s NOTIFY SECURITY: %s\n", ts, rep.status.notice);
+            lg_log(WHO, "security notice: %s (on-call notified)", rep.status.notice);
+            last_notice = rep.status.notice_seq;
+        }
+        if (ok && rep.status.change_seq != last_change) {
+            char ts[32];
+            lg_timestamp(ts, sizeof ts);
+            fprintf(f, "%s NOTIFY device changed: %s\n", ts, rep.status.last_change);
+            lg_log(WHO, "device changed: %s (on-call notified)", rep.status.last_change);
+            last_change = rep.status.change_seq;
         }
         if (ok && rep.status.alarm_state != last) {
             char ts[32], t[16];
