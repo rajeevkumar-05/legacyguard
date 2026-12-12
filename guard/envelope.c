@@ -11,6 +11,17 @@ void lg_envelope_defaults(lg_envelope *e)
 {
     memset(e, 0, sizeof *e);
     snprintf(e->profile, sizeof e->profile, "fresh-frozen-plasma");
+    snprintf(e->device_name, sizeof e->device_name, "Plasma freezer");
+    snprintf(e->setpoint_name, sizeof e->setpoint_name, "setpoint");
+    snprintf(e->actuator_name, sizeof e->actuator_name, "compressor");
+    snprintf(e->measure_name, sizeof e->measure_name, "cabinet temperature");
+    e->reg_setpoint = 0;
+    e->reg_actuator = 1;
+    e->reg_measure = 2;
+    e->reg_running = 3;
+    e->reg_first = 0;
+    e->reg_count = 4;
+    e->low_alarm_enabled = 0;
     e->sp_min_x10 = -400;        /* -40.0 degC                           */
     e->sp_max_x10 = -250;        /* -25.0 degC: FFP core-temp requirement */
     e->max_step_x10 = 50;        /* 5.0 degC per command                  */
@@ -45,6 +56,17 @@ static int set_c10(int *dst, const char *v)
         return -1;
     }
     *dst = x;
+    return 0;
+}
+
+static int set_reg(uint16_t *dst, const char *v)
+{
+    char *end = NULL;
+    unsigned long x = strtoul(v, &end, 10);
+    if (end == v || *end != '\0' || x > 9999ul) {
+        return -1;
+    }
+    *dst = (uint16_t)x;
     return 0;
 }
 
@@ -83,6 +105,29 @@ int lg_envelope_load(lg_envelope *e, const char *path)
         int rc = 0;
         if (strcmp(k, "profile") == 0) {
             snprintf(e->profile, sizeof e->profile, "%s", v);
+        } else if (strcmp(k, "device_name") == 0) {
+            snprintf(e->device_name, sizeof e->device_name, "%s", v);
+        } else if (strcmp(k, "setpoint_name") == 0) {
+            snprintf(e->setpoint_name, sizeof e->setpoint_name, "%s", v);
+        } else if (strcmp(k, "actuator_name") == 0) {
+            snprintf(e->actuator_name, sizeof e->actuator_name, "%s", v);
+        } else if (strcmp(k, "measure_name") == 0) {
+            snprintf(e->measure_name, sizeof e->measure_name, "%s", v);
+        } else if (strcmp(k, "reg_setpoint") == 0) {
+            rc = set_reg(&e->reg_setpoint, v);
+        } else if (strcmp(k, "reg_actuator") == 0) {
+            rc = set_reg(&e->reg_actuator, v);
+        } else if (strcmp(k, "reg_measure") == 0) {
+            rc = set_reg(&e->reg_measure, v);
+        } else if (strcmp(k, "reg_running") == 0) {
+            rc = set_reg(&e->reg_running, v);
+        } else if (strcmp(k, "alarm_low_c") == 0) {
+            rc = set_c10(&e->alarm_low_x10, v);
+            e->low_alarm_enabled = (rc == 0);
+        } else if (strcmp(k, "warning_low_c") == 0) {
+            rc = set_c10(&e->warning_low_x10, v);
+        } else if (strcmp(k, "allow_remote_actuator_off") == 0) {
+            e->allow_remote_off = (strcmp(v, "1") == 0 || strcmp(v, "yes") == 0);
         } else if (strcmp(k, "setpoint_min_c") == 0) {
             rc = set_c10(&e->sp_min_x10, v);
         } else if (strcmp(k, "setpoint_max_c") == 0) {
@@ -135,8 +180,22 @@ int lg_envelope_load(lg_envelope *e, const char *path)
         }
     }
     fclose(f);
+    /* the four registers must be distinct and close enough for one block read */
+    uint16_t r[4] = { e->reg_setpoint, e->reg_actuator, e->reg_measure, e->reg_running };
+    uint16_t lo = r[0], hi = r[0];
+    int dup = 0;
+    for (int i = 0; i < 4; i++) {
+        lo = r[i] < lo ? r[i] : lo;
+        hi = r[i] > hi ? r[i] : hi;
+        for (int j = i + 1; j < 4; j++) {
+            dup |= r[i] == r[j];
+        }
+    }
+    e->reg_first = lo;
+    e->reg_count = (uint16_t)(hi - lo + 1);
     if (bad == 0 && (e->sp_min_x10 > e->sp_max_x10 || e->max_step_x10 <= 0 ||
-                     e->poll_period_ms < 10)) {
+                     e->poll_period_ms < 10 || dup || e->reg_count > 16 ||
+                     (e->low_alarm_enabled && e->alarm_low_x10 >= e->alarm_x10))) {
         bad = lineno > 0 ? lineno : 1;
     }
     return bad;
@@ -234,8 +293,8 @@ int lg_env_check_setpoint(const lg_envelope *e, const lg_env_state *st,
 int lg_env_check_compressor(const lg_envelope *e, int on, char *reason, size_t n)
 {
     if (!on && !e->allow_remote_off) {
-        snprintf(reason, n, "switching the compressor off remotely is not allowed for profile '%s'",
-                 e->profile);
+        snprintf(reason, n, "switching the %s off remotely is not allowed for profile '%s'",
+                 e->actuator_name, e->profile);
         return 0;
     }
     snprintf(reason, n, "within envelope");

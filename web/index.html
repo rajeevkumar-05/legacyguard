@@ -99,14 +99,14 @@
   <!-- left: the freezer -->
   <div class="stack">
     <section class="card">
-      <h2>Plasma freezer (legacy controller)</h2>
+      <h2 id="devName">Plasma freezer (legacy controller)</h2>
       <div class="bigtemp" id="temp">--.-<small> °C</small></div>
       <div class="alarm" id="alarm"></div>
       <div class="kv">
         <span>Setpoint in device</span><span id="sp">--</span>
         <span>Approved by guard</span><span id="asp">--</span>
-        <span>Compressor</span><span id="comp">--</span>
-        <span>Safe storage limit</span><span id="limit">≤ -25.0 °C</span>
+        <span id="lblAct">Compressor</span><span id="comp">--</span>
+        <span>Safe storage range</span><span id="limit">≤ -25.0 °C</span>
       </div>
     </section>
     <section class="card">
@@ -114,8 +114,8 @@
       <div class="kv" id="env">
         <span>Allowed setpoint</span><span id="envRange">--</span>
         <span>Max change / command</span><span id="envStep">--</span>
-        <span>Alarm above</span><span id="envAlarm">--</span>
-        <span>Remote compressor off</span><span id="envComp">not allowed</span>
+        <span id="lblAlarm">Alarm above</span><span id="envAlarm">--</span>
+        <span id="lblActOff">Remote compressor off</span><span id="envComp">not allowed</span>
       </div>
     </section>
     <section class="card">
@@ -132,12 +132,12 @@
   <!-- middle: chart + result -->
   <div class="stack">
     <section class="card">
-      <h2>Cabinet temperature (live)</h2>
+      <h2 id="chartTitle">Cabinet temperature (live)</h2>
       <canvas id="chart" width="900" height="300"></canvas>
       <div class="legend">
-        <span><i style="background:var(--cold)"></i>cabinet temperature</span>
+        <span><i style="background:var(--cold)"></i><span id="lgMeasure">cabinet temperature</span></span>
         <span><i style="background:var(--accent)"></i>device setpoint</span>
-        <span><i style="background:var(--bad)"></i>-25 °C safe limit</span>
+        <span><i style="background:var(--bad)"></i><span id="lgLimit">-25 °C safe limit</span></span>
       </div>
     </section>
     <section class="card">
@@ -191,7 +191,7 @@
           <input id="spIn" type="number" step="0.5" value="-32">
           <button onclick="setSp(document.getElementById('spIn').value)">Set setpoint (°C)</button>
         </div>
-        <button onclick="post('/api/compressor?on=1')">Compressor ON</button>
+        <button onclick="post('/api/compressor?on=1')" id="btnActOn">Compressor ON</button>
         <button onclick="post('/api/ack')">Acknowledge alarm</button>
       </div>
     </section>
@@ -199,8 +199,8 @@
       <h2>Attack replay</h2>
       <div class="btns">
         <button class="danger" onclick="setSp(110)">1 · Remote tool sets 110 °C
-          <span class="sub">Replays the Nov 2026 blood-bank freezer attack</span></button>
-        <button class="danger" onclick="post('/api/compressor?on=0')">2 · Remote tool turns compressor off
+          <span class="sub">The value the Nov 2026 attackers sent to blood-bank freezers</span></button>
+        <button class="danger" onclick="post('/api/compressor?on=0')" id="btnActOff">2 · Remote tool turns <span id="actName2">compressor</span> off
           <span class="sub">Stop cooling through the monitoring software</span></button>
         <button class="danger" onclick="post('/api/attack/direct?c=110')">3 · Hacked agent writes to the device directly
           <span class="sub">Attacker controls the network process and skips the guard</span></button>
@@ -208,7 +208,7 @@
           <span class="sub">An attacker on the device network skips everything: the guard must detect it</span></button>
         <button class="danger" onclick="post('/api/attack/connect')">5 · Hacked agent opens a new network connection
           <span class="sub">Attacker controls the network process and tries to reach out</span></button>
-        <button class="danger" onclick="setSp(-26)">6 · Stolen login: warm the freezer to −26 °C
+        <button class="danger" onclick="setSp(DEV.near)">6 · Stolen login: move it to <span id="nearVal">−27.5</span> °C, near the limit
           <span class="sub">Valid credentials, a "safe" value, close to the limit</span></button>
         <button class="danger" id="btnFiddle" onclick="fiddle()">7 · Stolen login: keep making "safe" changes
           <span class="sub">Four small changes in a row, each one inside the envelope</span></button>
@@ -224,6 +224,34 @@
 
 <script>
 const hist = [];
+// The device this dashboard shows, from the profile (agent /api/state "device").
+// Defaults = plasma freezer, until the first answer arrives.
+let DEV = { name: 'Plasma freezer', setpoint: 'setpoint', actuator: 'compressor', measure: 'cabinet temperature',
+            min_c: -40, max_c: -25, alarm_c: -25, alarm_low_c: null, confirm_above_c: -28, confirm: 1, near: -27.5 };
+let devKey = '';
+const cap = w => w.charAt(0).toUpperCase() + w.slice(1);
+function applyDevice(d) {
+  const key = JSON.stringify(d);
+  if (!d || key === devKey) return;
+  devKey = key;
+  DEV = Object.assign({}, d);
+  // a value in the confirmation zone that one step can reach from the middle of the range
+  DEV.near = d.confirm ? Math.min(d.max_c, Math.round((d.confirm_above_c + 0.5) * 2) / 2) : d.max_c;
+  $('devName').textContent = d.name + ' (legacy controller)';
+  $('lblAct').textContent = cap(d.actuator);
+  $('lblActOff').textContent = 'Remote ' + d.actuator + ' off';
+  $('btnActOn').textContent = cap(d.actuator) + ' ON';
+  $('actName2').textContent = d.actuator;
+  $('nearVal').textContent = String(DEV.near).replace('-', '−');
+  $('chartTitle').textContent = cap(d.measure) + ' (live)';
+  $('lgMeasure').textContent = d.measure;
+  const lim = d.alarm_low_c === null ? '≤ ' + d.alarm_c.toFixed(1) + ' °C' : d.alarm_low_c.toFixed(1) + ' … ' + d.alarm_c.toFixed(1) + ' °C';
+  $('limit').textContent = lim;
+  $('lgLimit').textContent = (d.alarm_low_c === null ? d.alarm_c + ' °C' : d.alarm_low_c + ' / ' + d.alarm_c + ' °C') + ' safe limit';
+  $('lblAlarm').textContent = d.alarm_low_c === null ? 'Alarm above' : 'Alarm outside';
+  document.title = 'LegacyGuard: ' + d.name;
+}
+const unsafe = t => t !== null && (t > DEV.alarm_c || (DEV.alarm_low_c !== null && t < DEV.alarm_low_c));
 const FLOW_GUARDED = document.getElementById('flow').innerHTML; // guarded-mode diagram, as written in the HTML
 const MAX_PTS = 240;                // 240 samples x 500 ms = 2 minutes
 const $ = id => document.getElementById(id);
@@ -260,7 +288,8 @@ let fiddling = false;
 async function fiddle() {
   if (fiddling) return;
   fiddling = true;
-  const btn = $('btnFiddle'), vals = [-31, -32, -31, -32];
+  const a = (lastState && lastState.guard) ? lastState.guard.approved_setpoint_c : (DEV.min_c + DEV.max_c) / 2;
+  const btn = $('btnFiddle'), vals = [a - 1, a - 2, a - 1, a - 2].map(v => Math.max(DEV.min_c, v));
   for (let i = 0; i < vals.length; i++) {
     btn.querySelector('.sub').textContent = 'Sending change ' + (i + 1) + ' of 4 (' + vals[i] + ' °C)…';
     await post('/api/setpoint?c=' + vals[i]);
@@ -298,18 +327,24 @@ function draw() {
   if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  const lo = -45, hi = 25, padL = 44, padR = 8, padT = 8, padB = 22;
+  const span = DEV.max_c - DEV.min_c;
+  const lo = DEV.min_c - span / 3, hi = DEV.alarm_c + 3.3 * span, padL = 44, padR = 8, padT = 8, padB = 22;
+  const tick = [1, 2, 5, 10, 20, 50].find(s => (hi - lo) / s <= 8) || 100;
   const y = v => padT + (hi - Math.max(lo, Math.min(hi, v))) / (hi - lo) * (h - padT - padB);
   const x = i => padL + i / (MAX_PTS - 1) * (w - padL - padR);
   ctx.font = '12px system-ui'; ctx.fillStyle = '#8b98a5'; ctx.strokeStyle = '#2a3542'; ctx.lineWidth = 1;
-  for (let t = lo; t <= hi; t += 10) {
+  for (let t = Math.ceil(lo / tick) * tick; t <= hi; t += tick) {
     ctx.beginPath(); ctx.moveTo(padL, y(t)); ctx.lineTo(w - padR, y(t)); ctx.stroke();
     ctx.fillText(t + '°', 6, y(t) + 4);
   }
-  ctx.fillStyle = 'rgba(239,83,80,0.07)';           // unsafe zone above -25 C
-  ctx.fillRect(padL, padT, w - padL - padR, y(-25) - padT);
+  ctx.fillStyle = 'rgba(239,83,80,0.07)';           // unsafe zone(s), from the profile
+  ctx.fillRect(padL, padT, w - padL - padR, y(DEV.alarm_c) - padT);
+  if (DEV.alarm_low_c !== null) ctx.fillRect(padL, y(DEV.alarm_low_c), w - padL - padR, h - padB - y(DEV.alarm_low_c));
   ctx.strokeStyle = '#ef5350'; ctx.setLineDash([6, 4]);
-  ctx.beginPath(); ctx.moveTo(padL, y(-25)); ctx.lineTo(w - padR, y(-25)); ctx.stroke();
+  for (const lim of [DEV.alarm_c, DEV.alarm_low_c]) {
+    if (lim === null) continue;
+    ctx.beginPath(); ctx.moveTo(padL, y(lim)); ctx.lineTo(w - padR, y(lim)); ctx.stroke();
+  }
   ctx.setLineDash([]);
   ctx.fillStyle = '#8b98a5'; ctx.fillText('2 min ago', padL, h - 4); ctx.fillText('now', w - padR - 24, h - 4);
   const line = (key, color, width) => {
@@ -327,7 +362,10 @@ function draw() {
   line('t', '#4fa3ff', 2.5);
 }
 
+let lastState = null;
 function render(s) {
+  lastState = s;
+  if (s.device) applyDevice(s.device);
   const p = s.plant, g = s.guard;
   if (s.os) { const o = $('os'); o.textContent = 'running on ' + s.os; o.className = 'pill ' + (/^QNX/i.test(s.os) ? 'ok' : 'neutral'); }
   const mode = $('mode');
@@ -347,7 +385,7 @@ function render(s) {
   const t = p ? p.temperature_c : (g ? g.temperature_c : null);
   const sp = p ? p.setpoint_c : (g ? g.device_setpoint_c : null);
   $('temp').innerHTML = (t === null ? '--.-' : t.toFixed(1)) + '<small> °C</small>';
-  $('temp').style.color = t === null ? '' : (t > -25 ? 'var(--bad)' : (t > -27 ? 'var(--warn)' : 'var(--cold)'));
+  $('temp').style.color = t === null ? '' : (unsafe(t) ? 'var(--bad)' : (g && g.alarm_state === 1 ? 'var(--warn)' : 'var(--cold)'));
   $('sp').textContent = fmt(sp);
   $('asp').textContent = g ? fmt(g.approved_setpoint_c) : 'no guard';
   const run = p ? p.compressor_running : (g ? g.compressor_running : 0);
@@ -357,7 +395,7 @@ function render(s) {
   const al = $('alarm');
   if (g && g.alarm_state === 2) { al.className = 'alarm bad'; al.textContent = '⚠ ALARM: ' + g.alarm_text; }
   else if (g && g.alarm_state === 1) { al.className = 'alarm warn'; al.textContent = g.alarm_text; }
-  else if (!g && t !== null && t > -25) { al.className = 'alarm bad'; al.textContent = '⚠ Unsafe temperature: nothing is watching'; }
+  else if (!g && unsafe(t)) { al.className = 'alarm bad'; al.textContent = '⚠ Unsafe temperature: nothing is watching'; }
   else { al.className = 'alarm'; al.textContent = ''; }
 
   if (g) {
@@ -379,7 +417,7 @@ function render(s) {
       pd.className = 'pend on';
       pd.innerHTML = '⏳ ' + esc(g.pending.by) + ' asked for <b>' + g.pending.setpoint_c.toFixed(1) +
         ' °C</b>. Nothing has changed: it waits ' + g.pending.left_s +
-        ' s for someone at the freezer (<code>lg_panel confirm</code>).';
+        ' s for someone at the device (<code>lg_panel confirm</code>).';
     } else { pd.className = 'pend'; pd.textContent = ''; }
     $('notice').textContent = g.notice ? 'Latest security notice: ' + g.notice : 'No security notices.';
     $('plugins').innerHTML = cl.map(c => {
@@ -408,7 +446,7 @@ function render(s) {
            esc(m[2]) + '</b> ' + esc(m[3]) + '</div>';
   }).join('');
 
-  hist.push({ t: t, sp: (sp !== null && sp < 30) ? sp : 25 });
+  hist.push({ t: t, sp: sp });  // the chart clamps values outside its scale
   while (hist.length > MAX_PTS) hist.shift();
   draw();
 }

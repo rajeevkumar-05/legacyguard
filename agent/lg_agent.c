@@ -19,6 +19,7 @@
 #include "../common/lg_ipc.h"
 #include "../common/lg_link.h"
 #include "../common/lg_protocol.h"
+#include "../guard/envelope.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
@@ -43,6 +44,9 @@
 
 static const char *g_web_dir = "web";
 static const char *g_direct = NULL; /* --unsafe-direct link spec */
+/* The device profile: register addresses (for "no guard" mode and the direct-
+ * write attack) and labels. The agent never enforces it: only the guard does. */
+static lg_envelope g_prof;
 static int g_maint_port = 5020;
 
 /* ---------------- small helpers ---------------- */
@@ -293,7 +297,20 @@ static void api_state(int c)
         snprintf(raw, sizeof raw, "%.60s %.60s %.60s", u.sysname, u.release, u.machine);
         lg_json_escape(os, sizeof os, raw);
     }
-    sb_add(&b, "{\"mode\":\"%s\",\"os\":\"%s\",\"guard\":", g_direct ? "unprotected" : "guarded", os);
+    char dn[100], sn[50], an[50], mn[70], low[24] = "null";
+    if (g_prof.low_alarm_enabled) {
+        snprintf(low, sizeof low, "%.1f", g_prof.alarm_low_x10 / 10.0);
+    }
+    lg_json_escape(dn, sizeof dn, g_prof.device_name);
+    lg_json_escape(sn, sizeof sn, g_prof.setpoint_name);
+    lg_json_escape(an, sizeof an, g_prof.actuator_name);
+    lg_json_escape(mn, sizeof mn, g_prof.measure_name);
+    sb_add(&b, "{\"mode\":\"%s\",\"os\":\"%s\",\"device\":{\"name\":\"%s\",\"setpoint\":\"%s\","
+               "\"actuator\":\"%s\",\"measure\":\"%s\",\"min_c\":%.1f,\"max_c\":%.1f,\"alarm_c\":%.1f,"
+               "\"alarm_low_c\":%s,\"confirm_above_c\":%.1f,\"confirm\":%d},\"guard\":",
+           g_direct ? "unprotected" : "guarded", os, dn, sn, an, mn, g_prof.sp_min_x10 / 10.0,
+           g_prof.sp_max_x10 / 10.0, g_prof.alarm_x10 / 10.0, low,
+           g_prof.confirm_above_x10 / 10.0, g_prof.confirm_enabled);
     lg_reply rep;
     if (!g_direct && guard_call(LG_REQ_STATUS, 0, "agent/status", &rep) == 0 &&
         rep.result == LG_RESULT_OK) {
@@ -330,7 +347,7 @@ static void api_setpoint(int c, const char *path, const char *origin)
     }
     if (g_direct) {
         char err[160] = "written straight to the device: nothing checked it";
-        int ok = direct_write(LG_REG_SETPOINT, (uint16_t)(int16_t)x10, err, sizeof err) == 0;
+        int ok = direct_write(g_prof.reg_setpoint, (uint16_t)(int16_t)x10, err, sizeof err) == 0;
         add_result_json(&b, ok, ok ? "WRITTEN" : "ERROR", err, "agent -> device (no guard)");
     } else {
         lg_reply rep;
@@ -364,7 +381,7 @@ static void api_compressor(int c, const char *path, const char *origin)
     int on = v[0] == '1';
     if (g_direct) {
         char err[160] = "written straight to the device: nothing checked it";
-        int ok = direct_write(LG_REG_COMP_ENABLE, (uint16_t)on, err, sizeof err) == 0;
+        int ok = direct_write(g_prof.reg_actuator, (uint16_t)on, err, sizeof err) == 0;
         add_result_json(&b, ok, ok ? "WRITTEN" : "ERROR", err, "agent -> device (no guard)");
     } else {
         lg_reply rep;
@@ -421,7 +438,7 @@ static void api_attack_direct(int c, const char *path, const char *link_spec)
         lg_log(WHO, "ATTACK BLOCKED BY OS: %s", why);
         add_result_json(&b, 0, LG_BLOCKED_BY, why, "agent -X-> device");
     } else {
-        int ok = lg_mb_write(&l, LG_MB_SLAVE_ID, LG_REG_SETPOINT, (uint16_t)(int16_t)x10, 300) == 0;
+        int ok = lg_mb_write(&l, LG_MB_SLAVE_ID, g_prof.reg_setpoint, (uint16_t)(int16_t)x10, 300) == 0;
         lg_link_close(&l);
         add_result_json(&b, ok, ok ? "WRITTEN" : "ERROR",
                         ok ? "the agent could reach the device directly: nothing stopped it"
@@ -545,19 +562,21 @@ static void usage(void)
 {
     fprintf(stderr,
             "usage: lg_agent [--port N] [--web DIR] [--uid N] [--no-drop]\n"
-            "                [--link SPEC] [--maint-port N] [--unsafe-direct SPEC]\n"
+            "                [--link SPEC] [--maint-port N] [--profile FILE] [--unsafe-direct SPEC]\n"
             "  --port N            HTTP port (default 8080)\n"
             "  --web DIR           dashboard directory (default ./web)\n"
             "  --uid N             uid to run as (default %d)\n"
             "  --no-drop           keep current privileges (testing only)\n"
             "  --link SPEC         device link the attack demo will try (default " LG_DEFAULT_LINK ")\n"
             "  --maint-port N      maintenance port the connect demo targets (default 5020)\n"
+            "  --profile FILE      device profile (registers and names; enforced only by the guard)\n"
             "  --unsafe-direct SPEC NO GUARD: write to the device directly (\"before\" demo)\n",
             LG_AGENT_UID);
 }
 
 int main(int argc, char **argv)
 {
+    lg_envelope_defaults(&g_prof);
     int port = 8080, uid = LG_AGENT_UID, drop = 1;
     const char *link_spec = LG_DEFAULT_LINK;
     for (int i = 1; i < argc; i++) {
@@ -573,6 +592,14 @@ int main(int argc, char **argv)
             link_spec = argv[++i];
         } else if (strcmp(argv[i], "--maint-port") == 0 && i + 1 < argc) {
             g_maint_port = atoi(argv[++i]);
+        } else if (strcmp(argv[i], "--profile") == 0 && i + 1 < argc) {
+            const char *pf = argv[++i];
+            int prc = lg_envelope_load(&g_prof, pf);
+            if (prc != 0) {
+                lg_log(WHO, "cannot use profile %s (%s %d)", pf, prc < 0 ? "unreadable" : "error on line",
+                       prc < 0 ? 0 : prc);
+                return 1;
+            }
         } else if (strcmp(argv[i], "--unsafe-direct") == 0 && i + 1 < argc) {
             g_direct = argv[++i];
             link_spec = g_direct;

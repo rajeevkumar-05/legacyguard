@@ -97,6 +97,44 @@ int main(void)
     CHECK(lg_env_needs_confirm(&v, -250) == 0 && v.change_budget == 0,
           "defaults: no confirmation zone and no budget unless the profile sets them");
 
+    /* --- device profiles: same guard, a different device --- */
+    lg_envelope_defaults(&v);
+    CHECK(v.reg_setpoint == 0 && v.reg_actuator == 1 && v.reg_measure == 2 && v.reg_running == 3 &&
+              v.reg_first == 0 && v.reg_count == 4 && strcmp(v.actuator_name, "compressor") == 0,
+          "defaults describe the plasma freezer (registers 0..3, compressor)");
+    f = fopen("/tmp/lg_test_env.conf", "w");
+    fprintf(f, "device_name = Platelet incubator\nactuator_name = agitator\n"
+               "reg_setpoint = 10\nreg_actuator = 11\nreg_measure = 12\nreg_running = 13\n"
+               "setpoint_min_c = 20\nsetpoint_max_c = 24\nalarm_c = 24\nwarning_c = 23.5\n"
+               "alarm_low_c = 20\nwarning_low_c = 20.5\nallow_remote_actuator_off = no\n");
+    fclose(f);
+    lg_envelope_defaults(&v);
+    CHECK(lg_envelope_load(&v, "/tmp/lg_test_env.conf") == 0, "a platelet incubator profile loads");
+    CHECK(v.reg_first == 10 && v.reg_count == 4 && v.reg_measure == 12,
+          "its registers are read as one block at 10..13");
+    CHECK(v.low_alarm_enabled && v.alarm_low_x10 == 200 && v.warning_low_x10 == 205,
+          "low-side alarm at 20.0 C, warning at 20.5 C");
+    CHECK(strcmp(v.actuator_name, "agitator") == 0 && !v.allow_remote_off,
+          "the actuator is the agitator, and it may not be switched off remotely");
+    CHECK(lg_env_check_compressor(&v, 0, why, sizeof why) == 0 && strstr(why, "agitator") != NULL,
+          "a remote 'agitator off' is refused, and the reason names the agitator");
+
+    f = fopen("/tmp/lg_test_env.conf", "w");
+    fprintf(f, "reg_setpoint = 5\nreg_actuator = 5\n");
+    fclose(f);
+    lg_envelope_defaults(&v);
+    CHECK(lg_envelope_load(&v, "/tmp/lg_test_env.conf") != 0, "two roles on one register is an error");
+    f = fopen("/tmp/lg_test_env.conf", "w");
+    fprintf(f, "reg_setpoint = 0\nreg_running = 40\n");
+    fclose(f);
+    lg_envelope_defaults(&v);
+    CHECK(lg_envelope_load(&v, "/tmp/lg_test_env.conf") != 0, "registers more than 16 apart are an error");
+    f = fopen("/tmp/lg_test_env.conf", "w");
+    fprintf(f, "alarm_c = 24\nalarm_low_c = 30\n");
+    fclose(f);
+    lg_envelope_defaults(&v);
+    CHECK(lg_envelope_load(&v, "/tmp/lg_test_env.conf") != 0, "a low alarm above the high alarm is an error");
+
     f = fopen("/tmp/lg_test_env.conf", "w");
     fprintf(f, "remote_change_budget = 99\n");
     fclose(f);

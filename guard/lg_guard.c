@@ -131,7 +131,7 @@ static void notice(const char *fmt, ...)
 /* Write an approved setpoint to the device and remember it. Called with g_mu held. */
 static int apply_setpoint(int sp, int remote, const char *who)
 {
-    if (lg_mb_write(&g_link, LG_MB_SLAVE_ID, LG_REG_SETPOINT, (uint16_t)(int16_t)sp,
+    if (lg_mb_write(&g_link, LG_MB_SLAVE_ID, g_env.reg_setpoint, (uint16_t)(int16_t)sp,
                     IO_TIMEOUT_MS) != 0) {
         return -1;
     }
@@ -154,9 +154,10 @@ static int apply_setpoint(int sp, int remote, const char *who)
 /* Called with g_mu held. */
 static void poll_device(void)
 {
-    uint16_t r[LG_REG_COUNT];
+    uint16_t r[16];
     uint64_t t0 = lg_now_us();
-    int ok = lg_mb_read(&g_link, LG_MB_SLAVE_ID, 0, LG_REG_COUNT, r, IO_TIMEOUT_MS) == 0;
+    int ok = lg_mb_read(&g_link, LG_MB_SLAVE_ID, g_env.reg_first, g_env.reg_count, r,
+                        IO_TIMEOUT_MS) == 0;
     g_st.last_poll_us = (uint32_t)(lg_now_us() - t0);
     char a[16], b[16];
 
@@ -173,10 +174,11 @@ static void poll_device(void)
     g_fail_streak = 0;
     g_st.device_online = 1;
     g_st.polls++;
-    g_st.device_setpoint_x10 = (int16_t)r[LG_REG_SETPOINT];
-    g_st.compressor_enable = (uint8_t)r[LG_REG_COMP_ENABLE];
-    g_st.temperature_x10 = (int16_t)r[LG_REG_TEMPERATURE];
-    g_st.compressor_running = (uint8_t)r[LG_REG_COMP_RUNNING];
+    const uint16_t f = g_env.reg_first;
+    g_st.device_setpoint_x10 = (int16_t)r[g_env.reg_setpoint - f];
+    g_st.compressor_enable = (uint8_t)r[g_env.reg_actuator - f];
+    g_st.temperature_x10 = (int16_t)r[g_env.reg_measure - f];
+    g_st.compressor_running = (uint8_t)r[g_env.reg_running - f];
 
     /* Out-of-band changes (local panel, or someone reaching the link another way). */
     int dev_sp = g_st.device_setpoint_x10;
@@ -186,22 +188,22 @@ static void poll_device(void)
         if (lg_env_in_range(&g_env, dev_sp) && !lg_env_needs_confirm(&g_env, dev_sp)) {
             audit("LOCAL", "setpoint changed outside LegacyGuard to %s C (inside envelope): adopted", a);
             g_est.approved_sp_x10 = dev_sp;
-        } else if (lg_mb_write(&g_link, LG_MB_SLAVE_ID, LG_REG_SETPOINT,
+        } else if (lg_mb_write(&g_link, LG_MB_SLAVE_ID, g_env.reg_setpoint,
                                (uint16_t)(int16_t)g_est.approved_sp_x10, IO_TIMEOUT_MS) == 0) {
             g_st.tamper_restores++;
             g_st.device_setpoint_x10 = (int16_t)g_est.approved_sp_x10;
-            audit("TAMPER", "device setpoint was changed to %s C behind the guard: restored to %s C",
-                  a, b);
+            audit("TAMPER", "device %s was changed to %s C behind the guard: restored to %s C",
+                  g_env.setpoint_name, a, b);
         } else {
-            audit("TAMPER", "device setpoint is %s C and could NOT be restored", a);
-            set_alarm(LG_ALARM_ACTIVE, "setpoint tampering detected and restore failed");
+            audit("TAMPER", "device %s is %s C and could NOT be restored", g_env.setpoint_name, a);
+            set_alarm(LG_ALARM_ACTIVE, "tampering detected and restore failed");
         }
     }
     if (!g_st.compressor_enable && !g_env.allow_remote_off) {
-        if (lg_mb_write(&g_link, LG_MB_SLAVE_ID, LG_REG_COMP_ENABLE, 1, IO_TIMEOUT_MS) == 0) {
+        if (lg_mb_write(&g_link, LG_MB_SLAVE_ID, g_env.reg_actuator, 1, IO_TIMEOUT_MS) == 0) {
             g_st.tamper_restores++;
             g_st.compressor_enable = 1;
-            audit("TAMPER", "compressor was disabled behind the guard: re-enabled");
+            audit("TAMPER", "%s was disabled behind the guard: re-enabled", g_env.actuator_name);
         }
     }
 
@@ -217,13 +219,15 @@ static void poll_device(void)
     int t = g_st.temperature_x10;
     lg_fmt_c10(a, sizeof a, t);
     uint64_t now = lg_now_ms();
-    if (t > g_env.alarm_x10) {
+    int too_low = g_env.low_alarm_enabled && t < g_env.alarm_low_x10;
+    if (t > g_env.alarm_x10 || too_low) {
         if (g_over_alarm_since == 0) {
             g_over_alarm_since = now;
         }
         if (now - g_over_alarm_since >= g_env.alarm_delay_ms) {
             char txt[96];
-            snprintf(txt, sizeof txt, "cabinet temperature %s C is above the alarm limit", a);
+            snprintf(txt, sizeof txt, "%s %s C is %s the alarm limit", g_env.measure_name, a,
+                     too_low ? "below" : "above");
             if (g_st.alarm_state != LG_ALARM_ACTIVE) {
                 set_alarm(LG_ALARM_ACTIVE, txt);
             }
@@ -231,9 +235,10 @@ static void poll_device(void)
     } else {
         g_over_alarm_since = 0;
         if (g_st.alarm_state != LG_ALARM_ACTIVE) { /* active alarms latch until acked */
-            if (t > g_env.warning_x10) {
+            if (t > g_env.warning_x10 ||
+                (g_env.low_alarm_enabled && t < g_env.warning_low_x10)) {
                 char txt[96];
-                snprintf(txt, sizeof txt, "cabinet temperature %s C is approaching the limit", a);
+                snprintf(txt, sizeof txt, "%s %s C is approaching the limit", g_env.measure_name, a);
                 if (g_st.alarm_state != LG_ALARM_WARNING) {
                     set_alarm(LG_ALARM_WARNING, txt);
                 }
@@ -361,7 +366,7 @@ static const char *req_name(uint16_t type)
     switch (type) {
     case LG_REQ_STATUS: return "status";
     case LG_REQ_SET_SETPOINT: return "set setpoint";
-    case LG_REQ_SET_COMPRESSOR: return "set compressor";
+    case LG_REQ_SET_COMPRESSOR: return "switch actuator";
     case LG_REQ_ACK_ALARM: return "acknowledge alarm";
     case LG_REQ_LOCAL_CONFIRM: return "confirm on site";
     case LG_REQ_LOCAL_CANCEL: return "cancel on site";
@@ -394,6 +399,12 @@ static void fill_status(lg_reply *rep)
     g_st.budget_used = (uint8_t)lg_env_changes_in_window(&g_env, &g_est, now);
     g_st.confirm_enabled = (uint8_t)g_env.confirm_enabled;
     g_st.confirm_above_x10 = (int16_t)g_env.confirm_above_x10;
+    snprintf(g_st.device_name, sizeof g_st.device_name, "%s", g_env.device_name);
+    snprintf(g_st.setpoint_name, sizeof g_st.setpoint_name, "%s", g_env.setpoint_name);
+    snprintf(g_st.actuator_name, sizeof g_st.actuator_name, "%s", g_env.actuator_name);
+    snprintf(g_st.measure_name, sizeof g_st.measure_name, "%s", g_env.measure_name);
+    g_st.low_alarm_enabled = (uint8_t)g_env.low_alarm_enabled;
+    g_st.env_alarm_low_x10 = (int16_t)g_env.alarm_low_x10;
     g_st.pending = (uint8_t)g_pend.active;
     g_st.pending_sp_x10 = (int16_t)(g_pend.active ? g_pend.sp_x10 : 0);
     if (g_pend.active) {
@@ -561,18 +572,18 @@ static void handle(const lg_request *req, lg_reply *rep, int client_uid)
         if (!lg_env_check_compressor(&g_env, on, rep->reason, sizeof rep->reason)) {
             rep->result = LG_RESULT_REJECTED;
             g_st.rejected++;
-            audit("REJECT", "compressor %s requested by %s: %s", on ? "ON" : "OFF", origin,
-                  rep->reason);
+            audit("REJECT", "%s %s requested by %s: %s", g_env.actuator_name, on ? "ON" : "OFF",
+                  origin, rep->reason);
         } else if (on == g_st.compressor_enable) {
-            snprintf(rep->reason, sizeof rep->reason, "compressor already %s: nothing to change",
-                     on ? "on" : "off");
+            snprintf(rep->reason, sizeof rep->reason, "%s already %s: nothing to change",
+                     g_env.actuator_name, on ? "on" : "off");
         } else if (cl->level < LG_ACCESS_LOCAL &&
                    !lg_env_check_budget(&g_env, &g_est, lg_now_ms(), rep->reason, sizeof rep->reason)) {
             rep->result = LG_RESULT_REJECTED;
             g_st.rejected++;
-            audit("REJECT", "compressor %s requested by %s: %s", on ? "ON" : "OFF", origin,
-                  rep->reason);
-        } else if (lg_mb_write(&g_link, LG_MB_SLAVE_ID, LG_REG_COMP_ENABLE, (uint16_t)on,
+            audit("REJECT", "%s %s requested by %s: %s", g_env.actuator_name, on ? "ON" : "OFF",
+                  origin, rep->reason);
+        } else if (lg_mb_write(&g_link, LG_MB_SLAVE_ID, g_env.reg_actuator, (uint16_t)on,
                                IO_TIMEOUT_MS) != 0) {
             rep->result = LG_RESULT_DEVICE;
             snprintf(rep->reason, sizeof rep->reason, "device did not acknowledge the write");
@@ -582,16 +593,18 @@ static void handle(const lg_request *req, lg_reply *rep, int client_uid)
             }
             g_st.accepted++;
             g_st.change_seq++;
-            snprintf(g_st.last_change, sizeof g_st.last_change, "compressor %s by %.24s (uid %d)",
-                     on ? "ON" : "OFF", cl->name, client_uid);
+            snprintf(g_st.last_change, sizeof g_st.last_change, "%.20s %s by %.24s (uid %d)",
+                     g_env.actuator_name, on ? "ON" : "OFF", cl->name, client_uid);
             g_st.compressor_enable = (uint8_t)on;
-            audit("ACCEPT", "compressor %s requested by %s", on ? "ON" : "OFF", origin);
+            audit("ACCEPT", "%s %s requested by %s", g_env.actuator_name, on ? "ON" : "OFF", origin);
         }
         break;
     }
 
     case LG_REQ_ACK_ALARM:
-        if (g_st.alarm_state == LG_ALARM_ACTIVE && g_st.temperature_x10 > g_env.alarm_x10) {
+        if (g_st.alarm_state == LG_ALARM_ACTIVE &&
+            (g_st.temperature_x10 > g_env.alarm_x10 ||
+             (g_env.low_alarm_enabled && g_st.temperature_x10 < g_env.alarm_low_x10))) {
             rep->result = LG_RESULT_REJECTED;
             snprintf(rep->reason, sizeof rep->reason,
                      "alarm condition still present: cannot acknowledge yet");
@@ -696,16 +709,17 @@ int main(int argc, char **argv)
     }
 
     /* Learn the device's current state, and fix it if it is already unsafe. */
-    uint16_t r[LG_REG_COUNT];
+    uint16_t r[16];
     int tries = 0;
-    while (lg_mb_read(&g_link, LG_MB_SLAVE_ID, 0, LG_REG_COUNT, r, IO_TIMEOUT_MS) != 0) {
+    while (lg_mb_read(&g_link, LG_MB_SLAVE_ID, g_env.reg_first, g_env.reg_count, r,
+                      IO_TIMEOUT_MS) != 0) {
         if (++tries == 20) {
             lg_log(WHO, "legacy device does not answer on %s", link_spec);
             return 1;
         }
         lg_sleep_ms(250);
     }
-    int sp = (int16_t)r[LG_REG_SETPOINT];
+    int sp = (int16_t)r[g_env.reg_setpoint - g_env.reg_first];
     char a[16], b[16];
     lg_fmt_c10(a, sizeof a, sp);
     if (lg_env_in_range(&g_env, sp)) {
@@ -713,7 +727,7 @@ int main(int argc, char **argv)
     } else {
         int fix = sp < g_env.sp_min_x10 ? g_env.sp_min_x10 : g_env.sp_max_x10;
         lg_fmt_c10(b, sizeof b, fix);
-        if (lg_mb_write(&g_link, LG_MB_SLAVE_ID, LG_REG_SETPOINT, (uint16_t)(int16_t)fix,
+        if (lg_mb_write(&g_link, LG_MB_SLAVE_ID, g_env.reg_setpoint, (uint16_t)(int16_t)fix,
                         IO_TIMEOUT_MS) == 0) {
             audit("TAMPER", "at start-up the device setpoint was %s C (unsafe): set to %s C", a, b);
             g_est.approved_sp_x10 = fix;

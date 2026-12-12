@@ -96,6 +96,14 @@ typedef struct {
     char     pending_by[48];
     uint32_t notice_seq;           /* +1 for every security notice              */
     char     notice[120];          /* latest security notice                    */
+    /* what the device is, from the profile (so one dashboard fits any device) */
+    char     device_name[48];
+    char     setpoint_name[24];
+    char     actuator_name[24];
+    char     measure_name[32];
+    uint8_t  low_alarm_enabled;
+    uint8_t  reserved3;
+    int16_t  env_alarm_low_x10;
 } lg_status;
 
 typedef struct {

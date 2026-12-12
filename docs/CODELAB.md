@@ -33,7 +33,7 @@ In November 2026, attackers changed blood-plasma freezer setpoints at three site
 service from -30 °C to 110 °C, through a contractor's remote-monitoring software
 ([BleepingComputer](https://www.bleepingcomputer.com/news/security/cyberattack-disrupts-blood-storage-refrigeration-systems-in-france/)).
 Fresh frozen plasma must be kept at -25 °C or colder
-([UK transfusion guidelines](https://transfusionguidelines.org/red-book/chapter-7/7-5/7-5-1)).
+([UK transfusion guidelines](https://www.jpac.org.uk/guidelines/red-book/chapters/7/7-5/7-5-1/)).
 The freezer obeyed a command that was physically absurd, because nothing between the network and the
 device knew what the device was *for*.
 

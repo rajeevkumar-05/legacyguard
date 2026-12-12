@@ -45,7 +45,7 @@ because it came from an *authorised* tool. What was missing was something that k
 1. **Complete mediation.** Every network command is a *request* to `lg_guard`. Only `lg_guard` can open the
    device link: it is owned by the guard's uid with mode 0600.
 2. **Physical safety envelope.** Setpoint range (fresh frozen plasma must stay at **-25 °C or colder**,
-   [UK transfusion guidelines](https://transfusionguidelines.org/red-book/chapter-7/7-5/7-5-1)), maximum step
+   [UK transfusion guidelines](https://www.jpac.org.uk/guidelines/red-book/chapters/7/7-5/7-5-1/)), maximum step
    per command, rate limit, and no remote compressor-off.
 3. **Independent watchdog.** A high-priority periodic thread polls the device, raises a local alarm on unsafe
    temperatures, and **detects and restores out-of-band setpoint tampering** (e.g. through a forgotten

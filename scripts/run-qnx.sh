@@ -9,7 +9,11 @@
 DIR=$(cd "$(dirname "$0")/.." && pwd)
 BIN=${BIN:-$DIR/bin}
 WEB=${WEB:-$DIR/web}
+# Device profile: CONF=$DIR/config/platelet.conf ./run-qnx.sh  protects the platelet
+# incubator instead of the plasma freezer, with the same binaries.
 CONF=${CONF:-$DIR/config/plasma.conf}
+# the profile's "# sim:" line says which simulated device to start
+SIM=$(sed -n 's/^# sim: //p' "$CONF" | head -1)
 ACCESS=${ACCESS:-$DIR/config/access.conf}
 LINK=${LINK:-pty}
 if [ "$LINK" = fifo ]; then SPEC=fifo:/tmp/lg/serial0; else SPEC=pty:/tmp/lg/serial0; fi
@@ -34,17 +38,17 @@ lg_stop
 rm -rf /tmp/lg && mkdir -p /tmp/lg
 
 echo "== starting simulated legacy freezer controller"
-$T_LEGACY "$BIN/lg_legacy" --link "$LINK" > /tmp/lg-legacy.log 2>&1 &
+$T_LEGACY "$BIN/lg_legacy" --link "$LINK" $SIM > /tmp/lg-legacy.log 2>&1 &
 sleep 1
 
 if [ "$1" = unprotected ]; then
     echo "== UNPROTECTED: agent writes straight to the device (no LegacyGuard)"
-    $T_AGENT "$BIN/lg_agent" --web "$WEB" --unsafe-direct "$SPEC" > /tmp/lg-agent.log 2>&1 &
+    $T_AGENT "$BIN/lg_agent" --web "$WEB" --profile "$CONF" --unsafe-direct "$SPEC" > /tmp/lg-agent.log 2>&1 &
 else
     echo "== starting lg_guard (uid 1001), lg_agent (uid 1002), plugin lg_plugin_alarm (uid 1003)"
     $T_GUARD "$BIN/lg_guard" --link "$SPEC" --envelope "$CONF" --access "$ACCESS" > /tmp/lg-guard.log 2>&1 &
     sleep 1
-    $T_AGENT "$BIN/lg_agent" --web "$WEB" --link "$SPEC" > /tmp/lg-agent.log 2>&1 &
+    $T_AGENT "$BIN/lg_agent" --web "$WEB" --profile "$CONF" --link "$SPEC" > /tmp/lg-agent.log 2>&1 &
     $T_PLUGIN "$BIN/lg_plugin_alarm" > /tmp/lg-plugin-alarm.log 2>&1 &
 fi
 sleep 1

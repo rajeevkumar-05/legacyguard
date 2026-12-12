@@ -18,7 +18,7 @@
 - Legacy industrial protocols such as Modbus have no authentication, integrity or confidentiality
   ([Help Net Security on CISA guidance](https://www.helpnetsecurity.com/2026/02/13/cisa-secure-ot-communication-protocols/)).
 - Fresh frozen plasma must be stored at a core temperature of -25 °C or below
-  ([UK Blood Transfusion Services guidelines](https://transfusionguidelines.org/red-book/chapter-7/7-5/7-5-1)).
+  ([UK Blood Transfusion Services guidelines](https://www.jpac.org.uk/guidelines/red-book/chapters/7/7-5/7-5-1/)).
 
 **Insight:** the freezer obeyed a network command that was physically absurd. A firewall would have
 let it through, because it came from an *allowed* tool. What's missing is something that understands

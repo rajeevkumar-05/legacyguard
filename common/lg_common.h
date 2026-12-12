@@ -26,6 +26,8 @@
 
 /* Modbus RTU register map of the simulated legacy freezer controller. */
 #define LG_MB_SLAVE_ID         1
+/* Default (plasma freezer) register map. The real addresses come from the device
+ * profile (reg_setpoint, reg_actuator, reg_measure, reg_running): guard/envelope.h. */
 #define LG_REG_SETPOINT        0  /* RW: setpoint, degC x10, signed            */
 #define LG_REG_COMP_ENABLE     1  /* RW: compressor master enable (0/1)        */
 #define LG_REG_TEMPERATURE     2  /* RO: cabinet temperature, degC x10, signed */

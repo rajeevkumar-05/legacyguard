@@ -1,6 +1,12 @@
 /*
- * The physical safety envelope: what a command is allowed to do to the device,
- * whoever sends it and however "authorised" the channel looks.
+ * The device profile and its physical safety envelope: what the device is,
+ * where its registers are, and what a command is allowed to do to it, whoever
+ * sends it and however "authorised" the channel looks.
+ *
+ * A profile describes a legacy controller with one controlled value (a
+ * setpoint), one part that must keep running (compressor, agitator, pump...),
+ * one measured value with high and/or low alarms, and a "running" flag.
+ * Defaults describe the plasma freezer, so older profiles still load.
  */
 #ifndef LG_ENVELOPE_H
 #define LG_ENVELOPE_H
@@ -10,6 +16,20 @@
 
 typedef struct {
     char     profile[48];          /* e.g. "fresh-frozen-plasma"                   */
+    /* --- what the device is (labels for logs and the dashboard) --- */
+    char     device_name[48];      /* e.g. "Plasma freezer"                        */
+    char     setpoint_name[24];    /* e.g. "setpoint"                              */
+    char     actuator_name[24];    /* the part that must keep running: "compressor" */
+    char     measure_name[32];     /* e.g. "cabinet temperature"                   */
+    /* --- where its Modbus holding registers are --- */
+    uint16_t reg_setpoint;         /* RW, signed, unit x10                         */
+    uint16_t reg_actuator;         /* RW, 0/1: actuator enable                     */
+    uint16_t reg_measure;          /* RO, signed, unit x10                         */
+    uint16_t reg_running;          /* RO, 0/1: actuator running right now          */
+    uint16_t reg_first, reg_count; /* derived: one block read covers all four      */
+    int      low_alarm_enabled;    /* 1 = also alarm when the value is too LOW     */
+    int      alarm_low_x10;
+    int      warning_low_x10;
     int      sp_min_x10;           /* lowest allowed setpoint, degC x10            */
     int      sp_max_x10;           /* highest allowed setpoint, degC x10           */
     int      max_step_x10;         /* largest change allowed in one command        */

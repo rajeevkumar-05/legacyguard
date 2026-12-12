@@ -23,7 +23,7 @@ qnx: $(BIN)/lg_guard $(BIN)/lg_agent $(BIN)/lg_legacy $(BIN)/lg_plugin_alarm $(B
 
 $(BIN)/lg_guard: guard/lg_guard.c guard/envelope.c $(SRC_COMMON) | $(BIN)
 	$(CC) $(CFLAGS_COMMON) -o $@ $^ $(LDLIBS)
-$(BIN)/lg_agent: agent/lg_agent.c $(SRC_COMMON) | $(BIN)
+$(BIN)/lg_agent: agent/lg_agent.c guard/envelope.c $(SRC_COMMON) | $(BIN)
 	$(CC) $(CFLAGS_COMMON) -o $@ $^ $(LDLIBS)
 $(BIN)/lg_legacy: legacy/lg_legacy.c $(SRC_COMMON) | $(BIN)
 	$(CC) $(CFLAGS_COMMON) -o $@ $^ $(LDLIBS)
@@ -37,7 +37,7 @@ host: $(HOST)/lg_guard $(HOST)/lg_agent $(HOST)/lg_legacy $(HOST)/lg_plugin_alar
 
 $(HOST)/lg_guard: guard/lg_guard.c guard/envelope.c $(SRC_COMMON) | $(HOST)
 	cc $(CFLAGS_COMMON) -o $@ $^ -lpthread
-$(HOST)/lg_agent: agent/lg_agent.c $(SRC_COMMON) | $(HOST)
+$(HOST)/lg_agent: agent/lg_agent.c guard/envelope.c $(SRC_COMMON) | $(HOST)
 	cc $(CFLAGS_COMMON) -o $@ $^ -lpthread
 $(HOST)/lg_legacy: legacy/lg_legacy.c $(SRC_COMMON) | $(HOST)
 	cc $(CFLAGS_COMMON) -o $@ $^ -lpthread

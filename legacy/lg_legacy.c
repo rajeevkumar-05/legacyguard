@@ -1,5 +1,11 @@
 /*
- * lg_legacy - a SIMULATED legacy freezer controller (the device we protect).
+ * lg_legacy - a SIMULATED legacy controller (the device we protect).
+ *
+ *   --kind freezer   plasma freezer: on/off compressor thermostat (default)
+ *   --kind platelet  platelet incubator/agitator: temperature held near 22 C,
+ *                    agitator motor that must keep running
+ *   --reg-base N     put its four registers at N..N+3 (default 0), so a device
+ *                    profile's register map is really exercised
  *
  * It behaves like typical old equipment, on purpose:
  *   - a serial Modbus RTU interface with NO authentication: whoever can reach
@@ -39,8 +45,12 @@
 #define K_WARM         0.015  /* 1/s, compressor stopped  */
 #define HYSTERESIS_C   1.0
 
-static uint16_t g_regs[LG_REG_COUNT];
-static const uint8_t g_writable[LG_REG_COUNT] = { 1, 1, 0, 0 };
+#define SIM_REGS 16
+static uint16_t g_regs[SIM_REGS];
+static uint8_t g_writable[SIM_REGS];
+static int R_SP, R_EN, R_T, R_RUN;   /* register addresses: base + 0..3 */
+static int g_platelet;               /* 0 = freezer, 1 = platelet incubator/agitator */
+#define K_CTRL 0.05                  /* 1/s, incubator heating/cooling toward setpoint */
 static double g_temp;
 static double g_speed = 1.0;
 static uint32_t g_writes;
@@ -50,7 +60,7 @@ static void on_write(uint16_t reg, uint16_t value, void *ctx)
     const char *via = ctx;
     char v[16];
     g_writes++;
-    if (reg == LG_REG_SETPOINT) {
+    if (reg == R_SP) {
         lg_fmt_c10(v, sizeof v, (int16_t)value);
         lg_log(WHO, "setpoint register written = %s C via %s (no authentication, accepted)", v, via);
     } else {
@@ -60,9 +70,20 @@ static void on_write(uint16_t reg, uint16_t value, void *ctx)
 
 static void step_model(double dt)
 {
-    double sp = (int16_t)g_regs[LG_REG_SETPOINT] / 10.0;
-    int enabled = g_regs[LG_REG_COMP_ENABLE] != 0;
-    int running = g_regs[LG_REG_COMP_RUNNING] != 0;
+    double sp = (int16_t)g_regs[R_SP] / 10.0;
+    int enabled = g_regs[R_EN] != 0;
+    int running = g_regs[R_RUN] != 0;
+
+    if (g_platelet) {
+        /* incubator: its own controller drives the cabinet toward the setpoint
+         * (whatever it is); the agitator motor simply runs while enabled */
+        dt *= g_speed;
+        g_temp += (sp - g_temp) * K_CTRL * dt;
+        g_regs[R_RUN] = (uint16_t)enabled;
+        long t10p = (long)(g_temp * 10.0 + (g_temp < 0 ? -0.5 : 0.5));
+        g_regs[R_T] = (uint16_t)(int16_t)t10p;
+        return;
+    }
 
     /* the device's own thermostat: plain on/off with hysteresis */
     if (!enabled) {
@@ -78,9 +99,9 @@ static void step_model(double dt)
     } else {
         g_temp += (AMBIENT_C - g_temp) * K_WARM * dt;
     }
-    g_regs[LG_REG_COMP_RUNNING] = (uint16_t)running;
+    g_regs[R_RUN] = (uint16_t)running;
     long t10 = (long)(g_temp * 10.0 + (g_temp < 0 ? -0.5 : 0.5));
-    g_regs[LG_REG_TEMPERATURE] = (uint16_t)(int16_t)t10;
+    g_regs[R_T] = (uint16_t)(int16_t)t10;
 }
 
 static void write_plant_state(void)
@@ -92,10 +113,10 @@ static void write_plant_state(void)
         return;
     }
     fprintf(f,
-            "{\"temperature_c\":%.2f,\"setpoint_c\":%.1f,\"compressor_enable\":%u,"
+            "{\"kind\":\"%s\",\"temperature_c\":%.2f,\"setpoint_c\":%.1f,\"compressor_enable\":%u,"
             "\"compressor_running\":%u,\"ambient_c\":%.1f,\"writes\":%u}\n",
-            g_temp, (int16_t)g_regs[LG_REG_SETPOINT] / 10.0, g_regs[LG_REG_COMP_ENABLE],
-            g_regs[LG_REG_COMP_RUNNING], AMBIENT_C, g_writes);
+            g_platelet ? "platelet" : "freezer", g_temp, (int16_t)g_regs[R_SP] / 10.0, g_regs[R_EN],
+            g_regs[R_RUN], AMBIENT_C, g_writes);
     fclose(f);
     chmod(tmp, 0644);
     rename(tmp, LG_PLANT_STATE);
@@ -230,8 +251,8 @@ static void handle_maint(int lfd)
     } else if (strncmp(path, "/maint/setpoint?c=", 18) == 0) {
         int v;
         if (lg_parse_c10(path + 18, &v) == 0) {
-            g_regs[LG_REG_SETPOINT] = (uint16_t)(int16_t)v;
-            on_write(LG_REG_SETPOINT, g_regs[LG_REG_SETPOINT], "MAINTENANCE PORT");
+            g_regs[R_SP] = (uint16_t)(int16_t)v;
+            on_write((uint16_t)R_SP, g_regs[R_SP], "MAINTENANCE PORT");
             char s[16];
             lg_fmt_c10(s, sizeof s, v);
             snprintf(body, sizeof body,
@@ -243,7 +264,7 @@ static void handle_maint(int lfd)
         }
     } else if (strncmp(path, "/maint/status", 13) == 0) {
         snprintf(body, sizeof body, "{\"temperature_c\":%.2f,\"setpoint_c\":%.1f}", g_temp,
-                 (int16_t)g_regs[LG_REG_SETPOINT] / 10.0);
+                 (int16_t)g_regs[R_SP] / 10.0);
         maint_reply(c, 200, body);
     } else {
         maint_reply(c, 400, "{\"ok\":false,\"error\":\"unknown command\"}");
@@ -255,14 +276,17 @@ static void usage(void)
 {
     fprintf(stderr,
             "usage: lg_legacy [--link pty|fifo] [--path P] [--owner-uid N] [--no-chown]\n"
-            "                 [--setpoint C] [--speed X] [--maint-port N]\n"
+            "                 [--setpoint C] [--speed X] [--maint-port N] [--kind freezer|platelet]\n"
+            "                 [--reg-base N]\n"
             "  --link      serial link type (default pty)\n"
             "  --path      pty symlink or fifo prefix (default " LG_RUN_DIR "/serial0)\n"
             "  --owner-uid uid that will own the link: the guard (default %d)\n"
             "  --no-chown  don't change ownership (testing without root)\n"
             "  --setpoint  initial setpoint in C (default -30)\n"
             "  --speed     thermal model time acceleration (default 1)\n"
-            "  --maint-port vendor maintenance port, 0 = off (default 5020)\n",
+            "  --maint-port vendor maintenance port, 0 = off (default 5020)\n"
+            "  --kind      device to simulate (default freezer)\n"
+            "  --reg-base  address of the first of its 4 registers (default 0, max 12)\n",
             LG_GUARD_UID);
 }
 
@@ -270,7 +294,8 @@ int main(int argc, char **argv)
 {
     const char *link_type = "pty", *path = LG_RUN_DIR "/serial0";
     int owner = LG_GUARD_UID, do_chown = 1, maint_port = 5020;
-    double sp_c = -30.0;
+    double sp_c = -1000.0; /* = default for the kind */
+    int base = 0;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--link") == 0 && i + 1 < argc) {
             link_type = argv[++i];
@@ -286,6 +311,20 @@ int main(int argc, char **argv)
             g_speed = atof(argv[++i]);
         } else if (strcmp(argv[i], "--maint-port") == 0 && i + 1 < argc) {
             maint_port = atoi(argv[++i]);
+        } else if (strcmp(argv[i], "--kind") == 0 && i + 1 < argc) {
+            const char *k = argv[++i];
+            if (strcmp(k, "platelet") == 0) {
+                g_platelet = 1;
+            } else if (strcmp(k, "freezer") != 0) {
+                usage();
+                return 2;
+            }
+        } else if (strcmp(argv[i], "--reg-base") == 0 && i + 1 < argc) {
+            base = atoi(argv[++i]);
+            if (base < 0 || base > SIM_REGS - 4) {
+                usage();
+                return 2;
+            }
         } else {
             usage();
             return 2;
@@ -297,9 +336,20 @@ int main(int argc, char **argv)
         return 1;
     }
 
+    R_SP = base;
+    R_EN = base + 1;
+    R_T = base + 2;
+    R_RUN = base + 3;
+    g_writable[R_SP] = 1;
+    g_writable[R_EN] = 1;
+    if (sp_c < -999.0) {
+        sp_c = g_platelet ? 22.0 : -30.0;
+    }
     g_temp = sp_c;
-    g_regs[LG_REG_SETPOINT] = (uint16_t)(int16_t)(sp_c * 10.0);
-    g_regs[LG_REG_COMP_ENABLE] = 1;
+    g_regs[R_SP] = (uint16_t)(int16_t)(sp_c * 10.0);
+    g_regs[R_EN] = 1;
+    lg_log(WHO, "simulating a %s, registers %d..%d", g_platelet ? "platelet incubator/agitator" : "plasma freezer",
+           base, base + 3);
     step_model(0.0);
 
     dev_link d = { -1, -1, -1 };
@@ -330,7 +380,7 @@ int main(int argc, char **argv)
             /* requests are always 8 bytes (FC 03 / FC 06); resync on garbage */
             while (have >= 8) {
                 uint8_t resp[MB_MAX_FRAME];
-                size_t n = mb_slave_handle(buf, 8, LG_MB_SLAVE_ID, g_regs, LG_REG_COUNT,
+                size_t n = mb_slave_handle(buf, 8, LG_MB_SLAVE_ID, g_regs, SIM_REGS,
                                            g_writable, on_write, (void *)"serial link", resp);
                 if (n > 0) {
                     (void)!write(d.wr, resp, n);
