@@ -11,10 +11,13 @@
     --bad: #ef5350; --cold: #4fa3ff; --accent: #7c8cff;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); overflow-x: clip;
          font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  header { display: flex; align-items: center; gap: 16px; padding: 14px 24px;
+  header { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap;
+           padding: 12px max(24px, env(safe-area-inset-right)) 12px max(24px, env(safe-area-inset-left));
            border-bottom: 1px solid var(--line); background: var(--panel); }
+  header .pills { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
   header h1 { font-size: 20px; margin: 0; letter-spacing: .2px; }
   header .tag { color: var(--muted); font-size: 13px; }
   .pill { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
@@ -23,33 +26,44 @@
   .pill.bad { background: rgba(239,83,80,.15); color: var(--bad); border: 1px solid rgba(239,83,80,.4); }
   .pill.neutral { background: var(--panel2); color: var(--muted); border: 1px solid var(--line); }
   .spacer { flex: 1; }
-  main { display: grid; grid-template-columns: 340px 1fr 380px; gap: 16px; padding: 16px 24px; }
+  /* desktop: three columns; tablet: two; phone: one column of cards in a phone-friendly order */
+  main { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr) minmax(0, 370px);
+         grid-template-areas: "left mid right"; gap: 16px; align-items: start;
+         padding: 16px max(24px, env(safe-area-inset-right)) 16px max(24px, env(safe-area-inset-left)); }
+  main > .stack:nth-child(1) { grid-area: left; }
+  main > .stack:nth-child(2) { grid-area: mid; }
+  main > .stack:nth-child(3) { grid-area: right; }
+  .stack, .card { min-width: 0; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
   .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted);
              margin: 0 0 12px; font-weight: 600; }
   .stack { display: flex; flex-direction: column; gap: 16px; }
-  .bigtemp { font-size: 64px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .bigtemp { font-size: clamp(44px, 12vw, 64px); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
   .bigtemp small { font-size: 24px; color: var(--muted); font-weight: 500; }
   .kv { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin-top: 14px;
         font-variant-numeric: tabular-nums; }
   .kv span:nth-child(odd) { color: var(--muted); }
+  .kv span { min-width: 0; overflow-wrap: anywhere; }
   .alarm { display: none; margin-top: 12px; padding: 10px 12px; border-radius: 8px; font-weight: 600; }
   .alarm.warn { display: block; background: rgba(242,177,52,.12); color: var(--warn); border: 1px solid rgba(242,177,52,.4); }
   .alarm.bad { display: block; background: rgba(239,83,80,.14); color: var(--bad); border: 1px solid rgba(239,83,80,.5);
                animation: pulse 1s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .65; } }
-  canvas { width: 100%; height: 300px; display: block; }
+  canvas { width: 100%; height: clamp(190px, 45vw, 300px); display: block; touch-action: pan-y; }
   .legend { display: flex; gap: 16px; font-size: 13px; color: var(--muted); margin-top: 8px; flex-wrap: wrap; }
   .legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 6px; }
-  button { font: inherit; cursor: pointer; border-radius: 8px; padding: 9px 12px; border: 1px solid var(--line);
-           background: var(--panel2); color: var(--text); text-align: left; width: 100%; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 12px; border: 1px solid var(--line);
+           background: var(--panel2); color: var(--text); text-align: left; width: 100%; min-height: 44px;
+           touch-action: manipulation; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   button:hover { border-color: var(--accent); }
   button.danger { border-color: rgba(239,83,80,.45); background: rgba(239,83,80,.08); }
   button.danger:hover { border-color: var(--bad); }
   button .sub { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
   .row { display: flex; gap: 8px; }
-  input { font: inherit; background: var(--bg); color: var(--text); border: 1px solid var(--line);
-          border-radius: 8px; padding: 9px 10px; width: 110px; }
+  input { font: inherit; font-size: 16px; background: var(--bg); color: var(--text); border: 1px solid var(--line);
+          border-radius: 8px; padding: 10px; width: 120px; min-height: 44px; flex: 0 1 120px; min-width: 0; }
+  .row button { flex: 1 1 auto; width: auto; }
   .btns { display: flex; flex-direction: column; gap: 8px; }
   .verdict { border-radius: 10px; padding: 14px; border: 1px solid var(--line); background: var(--panel2); min-height: 92px; }
   .verdict .v { font-size: 20px; font-weight: 800; letter-spacing: .5px; }
@@ -67,10 +81,11 @@
   .meter i.full { background: var(--bad); }
   .pend { display: none; margin-top: 10px; padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(242,177,52,.5); background: rgba(242,177,52,.12); color: var(--warn); }
   .pend.on { display: block; }
-  .pend code { color: var(--text); }
+  .pend code { color: var(--text); overflow-wrap: anywhere; }
   .sub3 { font-size: 13px; color: var(--muted); font-weight: 500; margin: 14px 0 4px; }
   .audit.small { max-height: 170px; }
-  table.plug { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+  table.plug { width: 100%; min-width: 420px; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
   table.plug th { text-align: left; color: var(--muted); font-weight: 500; padding: 4px 6px; }
   table.plug td { padding: 5px 6px; border-top: 1px solid var(--line); }
   .note { font-size: 12px; color: var(--muted); margin-top: 10px; }
@@ -81,24 +96,44 @@
   .lv-WARNING { color: var(--warn); } .lv-START, .lv-INFO, .lv-LOCAL, .lv-ACK, .lv-CLEAR { color: var(--muted); }
   .flow { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--muted); line-height: 1.7; }
   .flow b { color: var(--text); }
-  footer { padding: 6px 24px 18px; color: var(--muted); font-size: 12px; }
-  @media (max-width: 1200px) { main { grid-template-columns: 1fr; } }
+  footer { padding: 6px max(24px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+           color: var(--muted); font-size: 12px; }
+  /* tablet / small laptop: device + reference on the left, controls on the right, live data below */
+  @media (max-width: 1199px) {
+    main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "left right" "mid right"; }
+  }
+  /* phone: one column; the stacks dissolve so every card can take its own place:
+     device, attacks, result, chart, defences, operator, health, plugins, audit, reference */
+  @media (max-width: 759px) {
+    header, main { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+    header .tag { flex-basis: 100%; order: 3; }
+    header .pills { margin-left: 0; }
+    main { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
+    main section.card { width: 100%; max-width: 100%; }
+    main > .stack { display: contents; }
+    main section.card { order: var(--o, 50); }
+    .card { padding: 14px; }
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .audit { max-height: 260px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .alarm.bad { animation: none; } .meter i { transition: none; } }
 </style>
 </head>
 <body>
 <header>
   <h1>LegacyGuard</h1>
   <span class="tag">Physics-aware protection for devices that can't protect themselves</span>
-  <span class="spacer"></span>
-  <span id="mode" class="pill neutral">connecting…</span>
-  <span id="online" class="pill neutral">device ?</span>
-  <span id="os" class="pill neutral">OS ?</span>
+  <span class="pills">
+    <span id="mode" class="pill neutral">connecting…</span>
+    <span id="online" class="pill neutral">device ?</span>
+    <span id="os" class="pill neutral">OS ?</span>
+  </span>
 </header>
 
 <main>
   <!-- left: the freezer -->
   <div class="stack">
-    <section class="card">
+    <section class="card" style="--o:1">
       <h2 id="devName">Plasma freezer (legacy controller)</h2>
       <div class="bigtemp" id="temp">--.-<small> °C</small></div>
       <div class="alarm" id="alarm"></div>
@@ -109,7 +144,7 @@
         <span>Safe storage range</span><span id="limit">≤ -25.0 °C</span>
       </div>
     </section>
-    <section class="card">
+    <section class="card" style="--o:10">
       <h2>Safety envelope in force</h2>
       <div class="kv" id="env">
         <span>Allowed setpoint</span><span id="envRange">--</span>
@@ -118,7 +153,7 @@
         <span id="lblActOff">Remote compressor off</span><span id="envComp">not allowed</span>
       </div>
     </section>
-    <section class="card">
+    <section class="card" style="--o:11">
       <h2>Who may touch the device</h2>
       <div class="flow" id="flow">
         <b>network</b> → lg_agent <i>(no privileges)</i><br>
@@ -131,7 +166,7 @@
 
   <!-- middle: chart + result -->
   <div class="stack">
-    <section class="card">
+    <section class="card" style="--o:4">
       <h2 id="chartTitle">Cabinet temperature (live)</h2>
       <canvas id="chart" width="900" height="300"></canvas>
       <div class="legend">
@@ -140,7 +175,7 @@
         <span><i style="background:var(--bad)"></i><span id="lgLimit">-25 °C safe limit</span></span>
       </div>
     </section>
-    <section class="card">
+    <section class="card" style="--o:3">
       <h2>Last command</h2>
       <div class="verdict" id="verdict">
         <div class="v">Ready</div>
@@ -148,7 +183,7 @@
         <div class="p"></div>
       </div>
     </section>
-    <section class="card">
+    <section class="card" style="--o:7">
       <h2>Guard health</h2>
       <div class="stats">
         <div class="stat"><b id="sAcc">0</b><span>accepted</span></div>
@@ -159,7 +194,7 @@
         <div class="stat"><b id="sJit">--</b><span>worst wake-up delay (µs)</span></div>
       </div>
     </section>
-    <section class="card">
+    <section class="card" style="--o:5">
       <h2>Stolen-login defences</h2>
       <div class="kv">
         <span>Remote changes (24 h)</span><span id="budget">--</span>
@@ -171,12 +206,12 @@
       <h3 class="sub3">On-call notifications (from the alarm plugin)</h3>
       <div class="audit small" id="alerts"></div>
     </section>
-    <section class="card">
+    <section class="card" style="--o:8">
       <h2>Plugins &amp; access (checked by the guard)</h2>
-      <table class="plug">
+      <div class="scroll"><table class="plug">
         <thead><tr><th>process</th><th>uid</th><th>access</th><th>calls</th><th>denied</th><th>last seen</th></tr></thead>
         <tbody id="plugins"><tr><td colspan="6">--</td></tr></tbody>
-      </table>
+      </table></div>
       <div class="note" id="plugNote">Each plugin is a separate QNX process. The guard learns its uid from the
         kernel and allows only what <code>config/access.conf</code> grants.</div>
     </section>
@@ -184,7 +219,7 @@
 
   <!-- right: controls + audit -->
   <div class="stack">
-    <section class="card">
+    <section class="card" style="--o:6">
       <h2>Operator panel</h2>
       <div class="btns">
         <div class="row">
@@ -195,7 +230,7 @@
         <button onclick="post('/api/ack')">Acknowledge alarm</button>
       </div>
     </section>
-    <section class="card">
+    <section class="card" style="--o:2">
       <h2>Attack replay</h2>
       <div class="btns">
         <button class="danger" onclick="setSp(110)">1 · Remote tool sets 110 °C
@@ -214,7 +249,7 @@
           <span class="sub">Four small changes in a row, each one inside the envelope</span></button>
       </div>
     </section>
-    <section class="card">
+    <section class="card" style="--o:9">
       <h2>Audit log (newest first)</h2>
       <div class="audit" id="audit"></div>
     </section>
@@ -268,6 +303,14 @@ function showVerdict(j) {
   el.querySelector('.v').textContent = v;
   el.querySelector('.r').textContent = j.reason || '';
   el.querySelector('.p').textContent = j.path ? 'path: ' + j.path : '';
+  // phones: the result card is below the buttons; bring it into view if it is not
+  if (window.matchMedia('(max-width: 759px)').matches) {
+    const r = el.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > window.innerHeight) {
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+    }
+  }
 }
 
 async function post(url) {
