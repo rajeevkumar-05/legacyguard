@@ -460,7 +460,7 @@ function render(s) {
       pd.className = 'pend on';
       pd.innerHTML = '⏳ ' + esc(g.pending.by) + ' asked for <b>' + g.pending.setpoint_c.toFixed(1) +
         ' °C</b>. Nothing has changed: it waits ' + g.pending.left_s +
-        ' s for someone at the device (<code>lg_panel confirm</code>).';
+        ' s for someone at the device (<code>lg_panel confirm ' + g.pending.setpoint_c.toFixed(1) + '</code>).';
     } else { pd.className = 'pend'; pd.textContent = ''; }
     $('notice').textContent = g.notice ? 'Latest security notice: ' + g.notice : 'No security notices.';
     $('plugins').innerHTML = cl.map(c => {

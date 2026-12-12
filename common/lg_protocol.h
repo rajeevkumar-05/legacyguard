@@ -15,7 +15,9 @@
 #define LG_REQ_SET_SETPOINT    (LG_MSG_BASE + 2)
 #define LG_REQ_SET_COMPRESSOR  (LG_MSG_BASE + 3)
 #define LG_REQ_ACK_ALARM       (LG_MSG_BASE + 4)
-#define LG_REQ_LOCAL_CONFIRM   (LG_MSG_BASE + 5)  /* on-site panel: apply the pending change */
+#define LG_REQ_LOCAL_CONFIRM   (LG_MSG_BASE + 5)  /* on-site panel: apply the pending change;  */
+                                                  /* value = the setpoint the panel showed,    */
+                                                  /* reserved = the request number it showed   */
 #define LG_REQ_LOCAL_CANCEL    (LG_MSG_BASE + 6)  /* on-site panel: discard it              */
 #define LG_REQ_TYPES           7                  /* request types are BASE+0 .. BASE+6     */
 
@@ -104,6 +106,8 @@ typedef struct {
     uint8_t  low_alarm_enabled;
     uint8_t  reserved3;
     int16_t  env_alarm_low_x10;
+    uint32_t pending_seq;          /* number of the held change (low 16 bits are
+                                      echoed by the panel's confirm)              */
 } lg_status;
 
 typedef struct {

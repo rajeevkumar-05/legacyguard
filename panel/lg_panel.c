@@ -9,7 +9,10 @@
  * remote credentials alone cannot move the device close to its limit.
  *
  *   lg_panel status     show what, if anything, is waiting
- *   lg_panel confirm    apply the waiting change (checked against physics again)
+ *   lg_panel confirm [C] apply the waiting change (checked against physics again).
+ *                        The confirm names the value and request number the panel
+ *                        showed; if the waiting change is not that one, nothing
+ *                        happens. With C, the operator states the value they approve.
  *   lg_panel cancel     discard it
  */
 #define _GNU_SOURCE
@@ -24,11 +27,13 @@
 #define WHO "panel"
 #define LG_PANEL_UID 1004
 
-static int call(uint16_t type, lg_reply *rep)
+static int call(uint16_t type, int32_t value, uint16_t seq, lg_reply *rep)
 {
     lg_request req;
     memset(&req, 0, sizeof req);
     req.type = type;
+    req.value = value;
+    req.reserved = seq;
     snprintf(req.origin, sizeof req.origin, "on-site panel");
     memset(rep, 0, sizeof *rep);
     return lg_ipc_call(LG_IPC_NAME, &req, sizeof req, rep, sizeof *rep);
@@ -38,22 +43,64 @@ int main(int argc, char **argv)
 {
     const char *cmd = argc > 1 ? argv[1] : "status";
     int uid = LG_PANEL_UID;
-    if (argc > 3 && strcmp(argv[2], "--uid") == 0) {
-        uid = atoi(argv[3]);
+    const char *approve = NULL; /* optional: the value the operator says they approve */
+    for (int i = 2; i < argc; i++) {
+        if (strcmp(argv[i], "--uid") == 0 && i + 1 < argc) {
+            uid = atoi(argv[++i]);
+        } else if (approve == NULL && strcmp(cmd, "confirm") == 0) {
+            approve = argv[i];
+        } else {
+            fprintf(stderr, "usage: lg_panel status|confirm [C]|cancel [--uid N]\n");
+            return 2;
+        }
     }
     uint16_t type = strcmp(cmd, "confirm") == 0  ? LG_REQ_LOCAL_CONFIRM
                     : strcmp(cmd, "cancel") == 0 ? LG_REQ_LOCAL_CANCEL
                     : strcmp(cmd, "status") == 0 ? LG_REQ_STATUS
                                                  : 0;
     if (type == 0) {
-        fprintf(stderr, "usage: lg_panel status|confirm|cancel [--uid N]\n");
+        fprintf(stderr, "usage: lg_panel status|confirm [C]|cancel [--uid N]\n");
         return 2;
     }
     if (lg_drop_privileges((uid_t)uid, (gid_t)uid, WHO) != 0) {
         return 1;
     }
     lg_reply rep;
-    if (call(type, &rep) != 0) {
+    int32_t value = 0;
+    uint16_t seq = 0;
+    if (type == LG_REQ_LOCAL_CONFIRM) {
+        /* look first, then confirm exactly what was shown */
+        if (call(LG_REQ_STATUS, 0, 0, &rep) != 0) {
+            printf("guard unreachable\n");
+            return 1;
+        }
+        if (rep.result != LG_RESULT_OK) {
+            printf("DENIED: %s\n", rep.reason);
+            return 1;
+        }
+        if (!rep.status.pending) {
+            printf("REFUSED: nothing is waiting for confirmation\n");
+            return 1;
+        }
+        value = rep.status.pending_sp_x10;
+        seq = (uint16_t)rep.status.pending_seq;
+        char p[16];
+        lg_fmt_c10(p, sizeof p, value);
+        if (approve != NULL) {
+            int want;
+            if (lg_parse_c10(approve, &want) != 0) {
+                fprintf(stderr, "bad value '%s'\n", approve);
+                return 2;
+            }
+            if (want != value) {
+                printf("REFUSED: the waiting change is %s C, not %s C: nothing confirmed\n", p, approve);
+                return 1;
+            }
+        }
+        printf("confirming %s C, requested by %s (request #%u)\n", p, rep.status.pending_by,
+               (unsigned)seq);
+    }
+    if (call(type, value, seq, &rep) != 0) {
         printf("guard unreachable\n");
         return 1;
     }
@@ -75,8 +122,9 @@ int main(int argc, char **argv)
     if (s->pending) {
         char p[16];
         lg_fmt_c10(p, sizeof p, s->pending_sp_x10);
-        printf("WAITING: %s asked for %s C, %u s left. Run 'lg_panel confirm' or 'lg_panel cancel'.\n",
-               s->pending_by, p, (unsigned)(s->pending_left_ms / 1000u));
+        printf("WAITING (request #%u): %s asked for %s C, %u s left. Run 'lg_panel confirm %s' or "
+               "'lg_panel cancel'.\n",
+               (unsigned)(uint16_t)s->pending_seq, s->pending_by, p, (unsigned)(s->pending_left_ms / 1000u), p);
     } else {
         printf("nothing is waiting for confirmation\n");
     }

@@ -74,7 +74,9 @@ because it came from an *authorised* tool. What was missing was something that k
      plugin reports "possible misuse of valid credentials";
    - an **on-site confirmation zone** (plasma: setpoints warmer than -28 °C). A remote request there is
      only *held*; it takes effect when someone at the device confirms it on the panel (`lg_panel`, uid
-     1004, access level `local`) within 120 s, and physics is checked again at that moment;
+     1004, access level `local`) within 120 s, and physics is checked again at that moment. Only one
+     change can be held at a time, and the confirm must name the value and request number the panel
+     showed, so a held change cannot be swapped after the person on site has looked at it;
    - **every change is announced** to on-call staff by the alarm plugin, and changes into the
      confirmation zone made behind the guard's back are restored, not adopted.
 10. **One guard, many devices.** A **device profile** describes the machine: its names, its Modbus
@@ -187,6 +189,8 @@ and forwards ports 8080 and 5020 so that `http://localhost:8080/` works in a Win
 | 25 | Platelet profile: back door sets 110 °C, then 18 °C | Both **restored** | verified Dec 12 |
 | 26 | Platelet profile: cabinet below the low alarm limit | ALARM "below the alarm limit" | verified Dec 12 (test copy with a raised low limit) |
 | 27 | Platelet profile, no guard: 110 °C | Obeyed; cabinet warms past 24 °C | verified Dec 12 |
+| 28 | While a change is held, the stolen login asks for another one (swap attempt) | **REJECTED**: "already waiting for on-site confirmation" | verified Dec 13 |
+| 29 | The confirm names a different value or an old request number | Refused: nothing applied (the panel and the guard both check) | verified Dec 13 |
 
 Unit tests (host only): `make host-test`. 24 checks: safety envelope and Modbus framing.
 

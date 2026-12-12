@@ -69,6 +69,7 @@ static struct {
     int sp_x10;
     uint64_t since_ms;
     char by[48];
+    uint32_t seq;   /* +1 for every new held change: a confirm must name it */
 } g_pend;
 static uint64_t g_misuse_notice_ms; /* last "possible misuse" notice (rate-limited) */
 
@@ -410,6 +411,7 @@ static void fill_status(lg_reply *rep)
     if (g_pend.active) {
         uint64_t age = now - g_pend.since_ms;
         g_st.pending_left_ms = age >= g_env.confirm_timeout_ms ? 0 : (uint32_t)(g_env.confirm_timeout_ms - age);
+        g_st.pending_seq = g_pend.seq;
         snprintf(g_st.pending_by, sizeof g_st.pending_by, "%s", g_pend.by);
     } else {
         g_st.pending_left_ms = 0;
@@ -505,13 +507,27 @@ static void handle(const lg_request *req, lg_reply *rep, int client_uid)
             }
             break;
         }
-        /* 3. near the limit: a remote request alone is not enough, someone must be there */
+        /* 3. near the limit: a remote request alone is not enough, someone must be there.
+         *    Only one held change at a time: a waiting change cannot be swapped for another
+         *    one after the person on site has looked at it. */
+        if (remote && g_pend.active) {
+            char p[16];
+            lg_fmt_c10(p, sizeof p, g_pend.sp_x10);
+            rep->result = LG_RESULT_REJECTED;
+            g_st.rejected++;
+            snprintf(rep->reason, sizeof rep->reason,
+                     "a change to %s C is already waiting for on-site confirmation: "
+                     "it must be confirmed, cancelled or expire first", p);
+            audit("REJECT", "setpoint %s C requested by %s: %s", v, origin, rep->reason);
+            break;
+        }
         if (remote && lg_env_needs_confirm(&g_env, sp)) {
             char lim[16];
             lg_fmt_c10(lim, sizeof lim, g_env.confirm_above_x10);
             g_pend.active = 1;
             g_pend.sp_x10 = sp;
             g_pend.since_ms = now;
+            g_pend.seq++;
             snprintf(g_pend.by, sizeof g_pend.by, "%s (uid %d)", cl->name, client_uid);
             rep->result = LG_RESULT_PENDING;
             snprintf(rep->reason, sizeof rep->reason,
@@ -546,6 +562,19 @@ static void handle(const lg_request *req, lg_reply *rep, int client_uid)
             snprintf(rep->reason, sizeof rep->reason, "change to %s C cancelled on site", v);
             audit("CANCEL", "change to %s C requested by %s was cancelled on site by %s", v,
                   g_pend.by, origin);
+            break;
+        }
+        /* the person on site approved what the panel showed them: the same value and
+         * the same request number, or nothing happens */
+        if (req->value != g_pend.sp_x10 || req->reserved != (uint16_t)g_pend.seq) {
+            char shown[16];
+            lg_fmt_c10(shown, sizeof shown, req->value);
+            rep->result = LG_RESULT_REJECTED;
+            snprintf(rep->reason, sizeof rep->reason,
+                     "the waiting change is not the one confirmed (%s C, request #%u): "
+                     "check 'lg_panel status' and confirm again", shown, (unsigned)req->reserved);
+            audit("REJECT", "on-site confirm of %s C #%u by %s does not match the waiting change (%s C #%u)",
+                  shown, (unsigned)req->reserved, origin, v, (unsigned)(uint16_t)g_pend.seq);
             break;
         }
         /* the world may have moved on: check physics again before applying */

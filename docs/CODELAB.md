@@ -313,13 +313,18 @@ uid (1004) and the access level `local` in `access.conf`. Because the guard lear
 the kernel (step 6), a hacked agent cannot pretend to be the panel:
 
 ```bash
-sh /data/legacyguard/scripts/panel-qnx.sh status    # WAITING: agent (uid 1002) asked for -27.5 C, 118 s left
-sh /data/legacyguard/scripts/panel-qnx.sh confirm   # OK: setpoint -27.5 C confirmed on site and applied
+sh /data/legacyguard/scripts/panel-qnx.sh status          # WAITING (request #1): agent (uid 1002) asked for -27.5 C
+sh /data/legacyguard/scripts/panel-qnx.sh confirm -27.5   # OK: setpoint -27.5 C confirmed on site and applied
 # the same program run with the agent's type and uid:
 # DENIED: 'agent' (uid 1002) has request access: 'confirm on site' needs on-site access
 ```
 
-Two details that matter: physics is checked *again* at confirmation time (the world may have changed),
+Our security review found a subtle hole in the first version: a stolen login could *swap* the held value
+after the person on site had looked at it, and the confirm would apply the new one. The fix: only one
+change can be held at a time, and the confirm carries the value and request number the panel showed;
+the guard applies nothing if they don't match. Approval means approval of *this* value.
+
+Two more details that matter: physics is checked *again* at confirmation time (the world may have changed),
 and a change into the zone made through the back door is now **restored**, not adopted, so the
 maintenance port cannot skip the panel. The alarm plugin announces every change and every security
 notice; the "possible misuse" notice is rate-limited so a stubborn attacker cannot flood on-call staff.
