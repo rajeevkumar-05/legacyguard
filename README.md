@@ -1,0 +1,190 @@
+# LegacyGuard
+
+**Physics-aware protection for devices that can't protect themselves.**
+
+LegacyGuard is a guardian that runs on **QNX OS 8.0** and sits between an old, unpatchable device (here,
+a blood-plasma freezer controller) and the network. The network can only *request* changes. Only
+LegacyGuard can *act* on the device, and only if the change is physically safe.
+
+> **QNX version:** QNX Software Development Platform (SDP) **8.0**
+> **Target:** QNX 8.0 **x86_64 on QEMU** (also builds for `aarch64le`, e.g. Raspberry Pi 4/5)
+> **Toolchain:** QNX **`qcc`** (`-Vgcc_ntox86_64`), from the SDP 8.0 host tools
+> **Category:** Robotics & Medical
+
+**Learn how it was built:** [codelab](docs/CODELAB.md) · **Proof it runs on QNX 8.0:** [evidence](docs/evidence/README.md) ·
+**Set it up yourself:** [QNX setup guide](docs/QNX_SETUP.md)
+
+---
+
+## The problem
+
+- In **November 2026**, attackers changed blood-plasma freezer setpoints at three sites of a national
+  blood service from **-30 °C to 110 °C**. They got in through a contractor's **remote-monitoring software**.
+  Staff noticed rising temperatures overnight, and no blood was lost.
+  ([BleepingComputer](https://www.bleepingcomputer.com/news/security/cyberattack-disrupts-blood-storage-refrigeration-systems-in-france/),
+  [Infosecurity Magazine](https://www.infosecurity-magazine.com/news/france-blood-service-cyberattack/))
+- On **5 Nov 2026**, CISA, the FBI, HHS, USDA and DOT issued a joint fact sheet urging cold-chain operators
+  to harden refrigeration controllers ([IC3](https://www.ic3.gov/CSA/2026/261105.pdf)).
+- **1 in 5** connected medical devices run unsupported operating systems
+  ([TechTarget, Armis data](https://www.techtarget.com/healthtechsecurity/news/366594354/1-in-5-Connected-Medical-Devices-Run-On-Unsupported-Operating-Systems)).
+- Legacy industrial protocols lack authentication, integrity and confidentiality
+  ([Help Net Security on CISA guidance](https://www.helpnetsecurity.com/2026/02/13/cisa-secure-ot-communication-protocols/)).
+
+The freezer obeyed a network command that was physically absurd. A firewall would have allowed it,
+because it came from an *authorised* tool. What was missing was something that knows what the device is *for*.
+
+## How LegacyGuard works
+
+```
+ browser ──HTTP──► lg_agent ──QNX message passing──► lg_guard ──serial link──► legacy controller
+                  (untrusted,                         (only owner of          (simulated; no
+                   uid 1002, no                        the link, uid 1001,      authentication,
+                   abilities, prio 10)                 prio 30/20)              own thermostat)
+```
+
+1. **Complete mediation.** Every network command is a *request* to `lg_guard`. Only `lg_guard` can open the
+   device link: it is owned by the guard's uid with mode 0600.
+2. **Physical safety envelope.** Setpoint range (fresh frozen plasma must stay at **-25 °C or colder**,
+   [UK transfusion guidelines](https://transfusionguidelines.org/red-book/chapter-7/7-5/7-5-1)), maximum step
+   per command, rate limit, and no remote compressor-off.
+3. **Independent watchdog.** A high-priority periodic thread polls the device, raises a local alarm on unsafe
+   temperatures, and **detects and restores out-of-band setpoint tampering** (e.g. through a forgotten
+   maintenance port).
+4. **Least privilege.** After start-up, both `lg_guard` and `lg_agent` drop to their own uids and **deny and
+   lock every QNX procmgr ability**, so even a compromised agent cannot regain privileges.
+5. **Fail-safe.** LegacyGuard is never in the cooling loop. If the guard stops, the device keeps cooling on
+   its own thermostat, and only remote changes stop working.
+6. **Audit.** Every decision is logged.
+7. **Plugins without new risk.** Sites can add features (alarm paging, data export, ...) as **plugins**:
+   separate QNX processes that talk to the guard by message passing, like the agent. The guard asks the
+   QNX kernel for each caller's uid (`ConnectClientInfo()`) and looks it up in
+   [`config/access.conf`](config/access.conf): `read` (status only) or `request` (may ask for changes,
+   still checked against the safety envelope). Anyone not listed is refused. A crashing plugin cannot
+   take the guard down. Example: [`plugins/lg_plugin_alarm.c`](plugins/lg_plugin_alarm.c), a read-only
+   alarm notifier.
+8. **QNX security policy (secpol).** On an image built with `mkqnximage --secpol=secure`,
+   [`config/legacyguard.secpol`](config/legacyguard.secpol) makes the process manager enforce, per
+   security type: only `lg_guard_t` may register the `legacyguard` name; only `lg_agent_t` and
+   `lg_plugin_alarm_t` may connect to it; after start-up the agent may not open the device link or new
+   sockets. (Root is still trusted: it may start a process as any `lg_*` type.) **Secure procfs** (the `mkqnximage` default) hides `/proc/<pid>` from other processes.
+
+## Where QNX is used (for reviewers)
+
+| QNX feature | File | Function / line |
+|---|---|---|
+| Message-passing server: `name_attach()` registers `/dev/name/local/legacyguard` | `common/lg_ipc.c` | `lg_ipc_server_create()` |
+| `MsgReceive()`, `_IO_CONNECT` handling, `_PULSE_CODE_DISCONNECT` pulses, `MsgReply()` | `common/lg_ipc.c` | `lg_ipc_receive()`, `lg_ipc_reply()` |
+| Message-passing client: `name_open()` + `MsgSend()` (server inherits the client's priority) | `common/lg_ipc.c` | `lg_ipc_call()` |
+| Privilege lockdown: `procmgr_ability(PROCMGR_ADN_NONROOT \| PROCMGR_AOP_DENY \| PROCMGR_AOP_LOCK \| PROCMGR_AID_EOL)` | `common/lg_common.c` | `lg_drop_privileges()` |
+| Real-time `SCHED_FIFO` priorities: poll thread 30, request thread 20, agent 10 | `guard/lg_guard.c`, `common/lg_common.c` | `main()`, `lg_set_thread_priority()` |
+| Priority-inheritance mutex around the device link | `guard/lg_guard.c` | `main()` (`PTHREAD_PRIO_INHERIT`) |
+| Drift-free periodic polling with `clock_nanosleep(TIMER_ABSTIME)`, wake-up delay measured | `guard/lg_guard.c` | `poll_thread()` |
+| Device-node permissions as the security boundary | `legacy/lg_legacy.c` | `open_pty()` |
+| QNX build with `qcc`, `-lsocket` | `Makefile` | target `qnx` |
+| Start-up and process inspection on the target (`slay`, `pidin`, `/dev/name/local`) | `scripts/run-qnx.sh` | |
+| Caller identity from the kernel: `ConnectClientInfo(info.scoid, ...)` → `cred.euid` | `common/lg_ipc.c` | `lg_ipc_receive()` |
+| Per-uid access table for agent and plugins (read / request / refused) | `guard/lg_guard.c` | `load_access()`, `handle()` |
+| Plugin as a separate QNX process (message-passing client, own uid, abilities locked) | `plugins/lg_plugin_alarm.c` | `main()` |
+| Security policy: types, `allow_attach`, `channel_connect`, root-only abilities | `config/legacyguard.secpol` | (compiled with `secpolcompile` by `mkqnximage`) |
+| Processes started with security types (`on -T lg_guard_t ...`) | `scripts/run-qnx.sh` | |
+
+The live dashboard shows the operating system it is running on (from `uname`), so the demo proves it
+runs on QNX.
+
+## Repository layout
+
+```
+common/   shared code: QNX message passing, privileges, Modbus RTU framing, device link
+guard/    lg_guard (the guardian) and the safety envelope
+agent/    lg_agent (untrusted network agent: web dashboard + JSON API)
+legacy/   lg_legacy (simulated legacy freezer controller)
+web/      dashboard (single HTML file, no external dependencies)
+plugins/  example plugin: lg_plugin_alarm (read-only alarm notifier)
+config/   safety envelopes (plasma freezer, vaccine fridge), access table, QNX security policy
+scripts/  run on QNX, deploy, attack replay, host test
+tests/    unit tests (safety envelope, Modbus framing)
+docs/     plan, QNX setup guide, codelab
+```
+
+## Build (QNX 8.0)
+
+Prerequisites: QNX SDP 8.0 (free non-commercial licence: <https://qnx.com/getqnx>), installed on a
+supported x86_64 host (Windows 11, Ubuntu 22.04/24.04 or RHEL 9).
+
+```bash
+source ~/qnx800/qnxsdp-env.sh        # path depends on your SDP install
+make                                  # builds build/qnx-x86_64/{lg_guard,lg_agent,lg_legacy} with qcc
+```
+
+For a 64-bit ARM target (e.g. Raspberry Pi): `make QNX_ARCH=aarch64le`.
+
+## Run on QNX 8.0 (QEMU)
+
+See [`docs/QNX_SETUP.md`](docs/QNX_SETUP.md) for creating the QEMU target. Then:
+
+```bash
+TARGET=root@<target-ip> ./scripts/deploy.sh        # copy binaries, dashboard, configs
+ssh root@<target-ip> sh /data/legacyguard/scripts/run-qnx.sh            # guarded
+ssh root@<target-ip> sh /data/legacyguard/scripts/run-qnx.sh unprotected # no guard (comparison)
+```
+
+Open the dashboard at `http://<target-ip>:8080/` (or the forwarded host port), or replay all attacks
+from a shell with `scripts/attack-demo.sh <target-ip>:8080 <target-ip>:5020`.
+
+On Windows 11 + WSL2, `scripts/wsl-up.sh` (run inside Ubuntu) boots the QEMU target, starts LegacyGuard
+and forwards ports 8080 and 5020 so that `http://localhost:8080/` works in a Windows browser.
+`scripts/wsl-up.sh down` stops it.
+
+## Acceptance tests (check these yourself)
+
+| # | Action | Expected result | On QNX 8.0 (QEMU) |
+|---|---|---|---|
+| 1 | Set -32 °C | **ACCEPTED** | verified Dec 12 |
+| 2 | Remote tool sets **110 °C** | **REJECTED**: outside [-40, -25] °C, audited | verified Dec 12 |
+| 3 | Remote compressor off | **REJECTED** | verified Dec 12 |
+| 4 | Hacked agent opens the device link itself | **BLOCKED BY QNX**: Permission denied (agent uid 1002 vs. link owner 1001, mode 0600) | verified Dec 12 |
+| 5 | Hacked agent opens a new network connection | **BLOCKED BY QNX**: `socket()` fails with "Operation not permitted" (all abilities denied and locked) | verified Dec 12 |
+| 6 | An attacker on the device network sends 110 °C to the maintenance port :5020 (not through the agent) | The device accepts it; the guard **detects and restores** within one poll (250 ms) | verified Dec 12 |
+| 7 | Same attack in `unprotected` mode | The freezer **warms past -25 °C** (time-accelerated) | verified Dec 12 (-29.2 → -23.9 °C in 8 s) |
+| 8 | Kill `lg_guard` | Remote changes are refused; the device **keeps cooling** | verified Dec 12 ("guard unreachable: no change made (fail-safe)"; device holds ≈ -30 °C) |
+| 9 | `pidin` on the target | Each process shows its **own uid and priority** | verified Dec 12 (guard 1001: threads 20/30 FIFO; agent 1002: 10 FIFO) |
+| 10 | Read-only plugin asks to change the setpoint (`lg_plugin_alarm --try-write -31`) | **DENIED**: "has read-only access", audited | verified Dec 12 |
+| 11 | A process with a uid not in `access.conf` (`--uid 1004`) | **DENIED**: "not in the access table"; the plugin exits. *On the secpol image the policy stops it earlier: the plugin type may not even switch to uid 1004* | verified Dec 12 (both images) |
+| 12 | A plugin crashes (`--crash-after-ms 1000`: a real SIGSEGV) | Plugin exits 139 ("Memory fault"); guard, agent and device unaffected; next change ACCEPTED | verified Dec 12 |
+| 13 | *secpol image:* same plugin binary, plugin uid 1003, but **no plugin type** | Cannot reach the guard: connection refused by the policy | verified Dec 12 |
+| 14 | *secpol image:* a fake `lg_guard` without the guard type | "cannot register IPC name 'legacyguard'" | verified Dec 12 |
+| 15 | *secpol image:* a fake `lg_guard` with the plugin type | "cannot open device link: Operation not permitted" | verified Dec 12 |
+| 16 | *secpol image:* attacks 4 and 5 | Still **BLOCKED BY QNX**, now refused by the policy ("Operation not permitted") | verified Dec 12 |
+| 17 | `ls -l /proc/1` on the target | `----------` on every file (secure procfs) | verified Dec 12 |
+
+Unit tests (host only): `make host-test`. 24 checks: safety envelope and Modbus framing.
+
+## Testing on a non-QNX host (development only)
+
+`make host` builds a **test-only** variant for Linux, where a Unix-socket shim replaces QNX message passing
+and no QNX abilities exist. It is used to test the logic before deploying. **It is not the submission.**
+The submission is the QNX build above.
+
+## Honest limitations
+
+- The legacy freezer is **simulated**, with a **time-accelerated** thermal model. The guardian is real code
+  running on QNX 8.0.
+- In a real deployment, the cable between guard and device must be physically protected; a gateway cannot
+  secure the legacy link by itself
+  ([Tübingen](https://atlas.cs.uni-tuebingen.de/~menth/papers/Menth26i.pdf)).
+- Timing measured under QEMU is indicative, not a hard real-time guarantee.
+- Commands *inside* the envelope are allowed by design: the goal is physical safety, not blocking every change.
+- This is a hackathon prototype, not a certified medical device.
+- The security policy was generated by `secpolgenerate` from one exercised run and then reviewed by hand
+  for the LegacyGuard types only; the rules for the base QNX system are the generated ones, unreviewed.
+- **Root is trusted.** The security policy protects against non-root processes and other types; a root
+  login can still start a process as `lg_guard_t`. Images built by `mkqnximage` ship users whose password
+  equals their name (including `root`) and an sshd that permits root logins (QNX `mkqnximage` docs): a real
+  deployment must change these and should start LegacyGuard from the boot script, not a root shell.
+- Plugins are trusted to be *what their uid and type say*; the access table and policy decide what they
+  may do, not whether their code is correct. A `request` plugin can still make any change the safety
+  envelope allows.
+
+## Licence
+
+MIT. See [`LICENSE`](LICENSE).

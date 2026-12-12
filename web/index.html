@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LegacyGuard: cold-storage guardian</title>
+<style>
+  :root {
+    --bg: #0f1419; --panel: #171e26; --panel2: #1d2630; --line: #2a3542;
+    --text: #e6edf3; --muted: #8b98a5; --ok: #2fbf71; --warn: #f2b134;
+    --bad: #ef5350; --cold: #4fa3ff; --accent: #7c8cff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 24px;
+           border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 20px; margin: 0; letter-spacing: .2px; }
+  header .tag { color: var(--muted); font-size: 13px; }
+  .pill { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
+          letter-spacing: .4px; text-transform: uppercase; }
+  .pill.ok { background: rgba(47,191,113,.15); color: var(--ok); border: 1px solid rgba(47,191,113,.4); }
+  .pill.bad { background: rgba(239,83,80,.15); color: var(--bad); border: 1px solid rgba(239,83,80,.4); }
+  .pill.neutral { background: var(--panel2); color: var(--muted); border: 1px solid var(--line); }
+  .spacer { flex: 1; }
+  main { display: grid; grid-template-columns: 340px 1fr 380px; gap: 16px; padding: 16px 24px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted);
+             margin: 0 0 12px; font-weight: 600; }
+  .stack { display: flex; flex-direction: column; gap: 16px; }
+  .bigtemp { font-size: 64px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .bigtemp small { font-size: 24px; color: var(--muted); font-weight: 500; }
+  .kv { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin-top: 14px;
+        font-variant-numeric: tabular-nums; }
+  .kv span:nth-child(odd) { color: var(--muted); }
+  .alarm { display: none; margin-top: 12px; padding: 10px 12px; border-radius: 8px; font-weight: 600; }
+  .alarm.warn { display: block; background: rgba(242,177,52,.12); color: var(--warn); border: 1px solid rgba(242,177,52,.4); }
+  .alarm.bad { display: block; background: rgba(239,83,80,.14); color: var(--bad); border: 1px solid rgba(239,83,80,.5);
+               animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .65; } }
+  canvas { width: 100%; height: 300px; display: block; }
+  .legend { display: flex; gap: 16px; font-size: 13px; color: var(--muted); margin-top: 8px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 6px; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; padding: 9px 12px; border: 1px solid var(--line);
+           background: var(--panel2); color: var(--text); text-align: left; width: 100%; }
+  button:hover { border-color: var(--accent); }
+  button.danger { border-color: rgba(239,83,80,.45); background: rgba(239,83,80,.08); }
+  button.danger:hover { border-color: var(--bad); }
+  button .sub { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .row { display: flex; gap: 8px; }
+  input { font: inherit; background: var(--bg); color: var(--text); border: 1px solid var(--line);
+          border-radius: 8px; padding: 9px 10px; width: 110px; }
+  .btns { display: flex; flex-direction: column; gap: 8px; }
+  .verdict { border-radius: 10px; padding: 14px; border: 1px solid var(--line); background: var(--panel2); min-height: 92px; }
+  .verdict .v { font-size: 20px; font-weight: 800; letter-spacing: .5px; }
+  .verdict .r { margin-top: 6px; color: var(--text); }
+  .verdict .p { margin-top: 6px; font-size: 12px; color: var(--muted); font-family: ui-monospace, Consolas, monospace; }
+  .verdict.ok { border-color: rgba(47,191,113,.5); } .verdict.ok .v { color: var(--ok); }
+  .verdict.bad { border-color: rgba(239,83,80,.55); } .verdict.bad .v { color: var(--bad); }
+  .verdict.warn { border-color: rgba(242,177,52,.5); } .verdict.warn .v { color: var(--warn); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .stat { background: var(--panel2); border-radius: 8px; padding: 10px; }
+  .stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 12px; color: var(--muted); }
+  table.plug { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  table.plug th { text-align: left; color: var(--muted); font-weight: 500; padding: 4px 6px; }
+  table.plug td { padding: 5px 6px; border-top: 1px solid var(--line); }
+  .note { font-size: 12px; color: var(--muted); margin-top: 10px; }
+  .acc-request { color: var(--warn, #e0a030); } .acc-read { color: var(--ok, #3fb950); }
+  .audit { font-family: ui-monospace, Consolas, monospace; font-size: 12px; max-height: 340px; overflow: auto; }
+  .audit div { padding: 5px 0; border-bottom: 1px solid var(--line); white-space: pre-wrap; word-break: break-word; }
+  .lv-ACCEPT { color: var(--ok); } .lv-REJECT, .lv-ALARM, .lv-TAMPER { color: var(--bad); }
+  .lv-WARNING { color: var(--warn); } .lv-START, .lv-INFO, .lv-LOCAL, .lv-ACK, .lv-CLEAR { color: var(--muted); }
+  .flow { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--muted); line-height: 1.7; }
+  .flow b { color: var(--text); }
+  footer { padding: 6px 24px 18px; color: var(--muted); font-size: 12px; }
+  @media (max-width: 1200px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>LegacyGuard</h1>
+  <span class="tag">Physics-aware protection for devices that can't protect themselves</span>
+  <span class="spacer"></span>
+  <span id="mode" class="pill neutral">connecting…</span>
+  <span id="online" class="pill neutral">device ?</span>
+  <span id="os" class="pill neutral">OS ?</span>
+</header>
+
+<main>
+  <!-- left: the freezer -->
+  <div class="stack">
+    <section class="card">
+      <h2>Plasma freezer (legacy controller)</h2>
+      <div class="bigtemp" id="temp">--.-<small> °C</small></div>
+      <div class="alarm" id="alarm"></div>
+      <div class="kv">
+        <span>Setpoint in device</span><span id="sp">--</span>
+        <span>Approved by guard</span><span id="asp">--</span>
+        <span>Compressor</span><span id="comp">--</span>
+        <span>Safe storage limit</span><span id="limit">≤ -25.0 °C</span>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Safety envelope in force</h2>
+      <div class="kv" id="env">
+        <span>Allowed setpoint</span><span id="envRange">--</span>
+        <span>Max change / command</span><span id="envStep">--</span>
+        <span>Alarm above</span><span id="envAlarm">--</span>
+        <span>Remote compressor off</span><span id="envComp">not allowed</span>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Who may touch the device</h2>
+      <div class="flow" id="flow">
+        <b>network</b> → lg_agent <i>(no privileges)</i><br>
+        &nbsp;&nbsp;→ QNX message passing →<br>
+        <b>lg_guard</b> <i>(only owner of the serial link)</i><br>
+        &nbsp;&nbsp;→ serial link → <b>legacy controller</b>
+      </div>
+    </section>
+  </div>
+
+  <!-- middle: chart + result -->
+  <div class="stack">
+    <section class="card">
+      <h2>Cabinet temperature (live)</h2>
+      <canvas id="chart" width="900" height="300"></canvas>
+      <div class="legend">
+        <span><i style="background:var(--cold)"></i>cabinet temperature</span>
+        <span><i style="background:var(--accent)"></i>device setpoint</span>
+        <span><i style="background:var(--bad)"></i>-25 °C safe limit</span>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Last command</h2>
+      <div class="verdict" id="verdict">
+        <div class="v">Ready</div>
+        <div class="r">Use the operator panel, or replay an attack.</div>
+        <div class="p"></div>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Guard health</h2>
+      <div class="stats">
+        <div class="stat"><b id="sAcc">0</b><span>accepted</span></div>
+        <div class="stat"><b id="sRej">0</b><span>rejected</span></div>
+        <div class="stat"><b id="sTam">0</b><span>tamper restores</span></div>
+        <div class="stat"><b id="sPoll">0</b><span>device polls</span></div>
+        <div class="stat"><b id="sPer">--</b><span>poll period (ms)</span></div>
+        <div class="stat"><b id="sJit">--</b><span>worst wake-up delay (µs)</span></div>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Plugins &amp; access (checked by the guard)</h2>
+      <table class="plug">
+        <thead><tr><th>process</th><th>uid</th><th>access</th><th>calls</th><th>denied</th><th>last seen</th></tr></thead>
+        <tbody id="plugins"><tr><td colspan="6">--</td></tr></tbody>
+      </table>
+      <div class="note" id="plugNote">Each plugin is a separate QNX process. The guard learns its uid from the
+        kernel and allows only what <code>config/access.conf</code> grants.</div>
+    </section>
+  </div>
+
+  <!-- right: controls + audit -->
+  <div class="stack">
+    <section class="card">
+      <h2>Operator panel</h2>
+      <div class="btns">
+        <div class="row">
+          <input id="spIn" type="number" step="0.5" value="-32">
+          <button onclick="setSp(document.getElementById('spIn').value)">Set setpoint (°C)</button>
+        </div>
+        <button onclick="post('/api/compressor?on=1')">Compressor ON</button>
+        <button onclick="post('/api/ack')">Acknowledge alarm</button>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Attack replay</h2>
+      <div class="btns">
+        <button class="danger" onclick="setSp(110)">1 · Remote tool sets 110 °C
+          <span class="sub">Replays the Nov 2026 blood-bank freezer attack</span></button>
+        <button class="danger" onclick="post('/api/compressor?on=0')">2 · Remote tool turns compressor off
+          <span class="sub">Stop cooling through the monitoring software</span></button>
+        <button class="danger" onclick="post('/api/attack/direct?c=110')">3 · Hacked agent writes to the device directly
+          <span class="sub">Attacker controls the network process and skips the guard</span></button>
+        <button class="danger" onclick="maintBypass(110)">4 · Bypass via forgotten maintenance port
+          <span class="sub">An attacker on the device network skips everything: the guard must detect it</span></button>
+        <button class="danger" onclick="post('/api/attack/connect')">5 · Hacked agent opens a new network connection
+          <span class="sub">Attacker controls the network process and tries to reach out</span></button>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Audit log (newest first)</h2>
+      <div class="audit" id="audit"></div>
+    </section>
+  </div>
+</main>
+<footer>Simulated legacy device · time-accelerated thermal model · LegacyGuard processes are built for QNX OS 8.0</footer>
+
+<script>
+const hist = [];
+const FLOW_GUARDED = document.getElementById('flow').innerHTML; // guarded-mode diagram, as written in the HTML
+const MAX_PTS = 240;                // 240 samples x 500 ms = 2 minutes
+const $ = id => document.getElementById(id);
+const fmt = v => (v === null || v === undefined || isNaN(v)) ? '--' : Number(v).toFixed(1) + ' °C';
+
+function showVerdict(j) {
+  const el = $('verdict');
+  const v = (j.verdict || 'ERROR');
+  let cls = 'warn';
+  if (v === 'ACCEPTED' || v === 'OK') cls = 'ok';
+  if (v === 'REJECTED' || v.startsWith('BLOCKED')) cls = 'ok';   // a blocked attack is a success
+  if (v === 'WRITTEN' || v === 'BYPASS SENT' || v === 'CONNECTED' || v === 'ERROR') cls = 'bad';
+  el.className = 'verdict ' + cls;
+  el.querySelector('.v').textContent = v;
+  el.querySelector('.r').textContent = j.reason || '';
+  el.querySelector('.p').textContent = j.path ? 'path: ' + j.path : '';
+}
+
+async function post(url) {
+  try {
+    const r = await fetch(url, { method: 'POST' });
+    showVerdict(await r.json());
+  } catch (e) {
+    showVerdict({ verdict: 'ERROR', reason: 'agent unreachable: ' + e });
+  }
+  refresh();
+}
+function setSp(c) { post('/api/setpoint?c=' + encodeURIComponent(c)); }
+
+// The maintenance-port attack does NOT go through lg_agent: it comes from an
+// attacker who can reach the legacy device's own (unauthenticated) port 5020.
+const MAINT_PORT = 5020;
+async function maintBypass(c) {
+  const url = `${location.protocol}//${location.hostname}:${MAINT_PORT}/maint/setpoint?c=${encodeURIComponent(c)}`;
+  try {
+    const r = await fetch(url, { method: 'POST' });
+    const ok = r.ok;
+    showVerdict({
+      verdict: ok ? 'BYPASS SENT' : 'ERROR',
+      reason: ok ? `the legacy device's maintenance port accepted ${c} °C without authentication. Watch the guard detect and undo it.`
+                 : `maintenance port answered HTTP ${r.status}`,
+      path: 'attacker -> maintenance port :' + MAINT_PORT + ' -> device (guard bypassed)'
+    });
+  } catch (e) {
+    showVerdict({ verdict: 'ERROR', reason: 'maintenance port :' + MAINT_PORT + ' unreachable: ' + e,
+                  path: 'attacker -> maintenance port -> device' });
+  }
+  refresh();
+}
+
+function draw() {
+  const cv = $('chart'), ctx = cv.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const lo = -45, hi = 25, padL = 44, padR = 8, padT = 8, padB = 22;
+  const y = v => padT + (hi - Math.max(lo, Math.min(hi, v))) / (hi - lo) * (h - padT - padB);
+  const x = i => padL + i / (MAX_PTS - 1) * (w - padL - padR);
+  ctx.font = '12px system-ui'; ctx.fillStyle = '#8b98a5'; ctx.strokeStyle = '#2a3542'; ctx.lineWidth = 1;
+  for (let t = lo; t <= hi; t += 10) {
+    ctx.beginPath(); ctx.moveTo(padL, y(t)); ctx.lineTo(w - padR, y(t)); ctx.stroke();
+    ctx.fillText(t + '°', 6, y(t) + 4);
+  }
+  ctx.fillStyle = 'rgba(239,83,80,0.07)';           // unsafe zone above -25 C
+  ctx.fillRect(padL, padT, w - padL - padR, y(-25) - padT);
+  ctx.strokeStyle = '#ef5350'; ctx.setLineDash([6, 4]);
+  ctx.beginPath(); ctx.moveTo(padL, y(-25)); ctx.lineTo(w - padR, y(-25)); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#8b98a5'; ctx.fillText('2 min ago', padL, h - 4); ctx.fillText('now', w - padR - 24, h - 4);
+  const line = (key, color, width) => {
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
+    let started = false;
+    const off = MAX_PTS - hist.length;
+    hist.forEach((p, i) => {
+      if (p[key] === null || p[key] === undefined) return;
+      const px = x(i + off), py = y(p[key]);
+      if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+  };
+  line('sp', '#7c8cff', 1.5);
+  line('t', '#4fa3ff', 2.5);
+}
+
+function render(s) {
+  const p = s.plant, g = s.guard;
+  if (s.os) { const o = $('os'); o.textContent = 'running on ' + s.os; o.className = 'pill ' + (/^QNX/i.test(s.os) ? 'ok' : 'neutral'); }
+  const mode = $('mode');
+  if (s.mode === 'unprotected') { mode.className = 'pill bad'; mode.textContent = 'UNPROTECTED · no guard'; }
+  else if (g) { mode.className = 'pill ok'; mode.textContent = 'GUARDED by LegacyGuard'; }
+  else { mode.className = 'pill bad'; mode.textContent = 'guard unreachable'; }
+  $('flow').innerHTML = s.mode === 'unprotected'
+    ? '<b>network</b> → lg_agent <i>(runs as root)</i><br>&nbsp;&nbsp;→ serial link → <b>legacy controller</b><br>' +
+      '<span style="color:var(--bad)">no guard: every command reaches the device unchecked</span>'
+    : FLOW_GUARDED;
+
+  const online = $('online');
+  const on = g ? g.device_online : !!p;
+  online.className = 'pill ' + (on ? 'ok' : 'bad');
+  online.textContent = on ? 'device online' : 'device offline';
+
+  const t = p ? p.temperature_c : (g ? g.temperature_c : null);
+  const sp = p ? p.setpoint_c : (g ? g.device_setpoint_c : null);
+  $('temp').innerHTML = (t === null ? '--.-' : t.toFixed(1)) + '<small> °C</small>';
+  $('temp').style.color = t === null ? '' : (t > -25 ? 'var(--bad)' : (t > -27 ? 'var(--warn)' : 'var(--cold)'));
+  $('sp').textContent = fmt(sp);
+  $('asp').textContent = g ? fmt(g.approved_setpoint_c) : 'no guard';
+  const run = p ? p.compressor_running : (g ? g.compressor_running : 0);
+  const en = p ? p.compressor_enable : (g ? g.compressor_enable : 0);
+  $('comp').textContent = (en ? 'enabled' : 'DISABLED') + ' · ' + (run ? 'running' : 'stopped');
+
+  const al = $('alarm');
+  if (g && g.alarm_state === 2) { al.className = 'alarm bad'; al.textContent = '⚠ ALARM: ' + g.alarm_text; }
+  else if (g && g.alarm_state === 1) { al.className = 'alarm warn'; al.textContent = g.alarm_text; }
+  else if (!g && t !== null && t > -25) { al.className = 'alarm bad'; al.textContent = '⚠ Unsafe temperature: nothing is watching'; }
+  else { al.className = 'alarm'; al.textContent = ''; }
+
+  if (g) {
+    $('envRange').textContent = g.envelope.min_c.toFixed(1) + ' … ' + g.envelope.max_c.toFixed(1) + ' °C';
+    $('envStep').textContent = g.envelope.step_c.toFixed(1) + ' °C';
+    $('envAlarm').textContent = g.envelope.alarm_c.toFixed(1) + ' °C';
+    $('envComp').textContent = 'not allowed';
+    $('sAcc').textContent = g.accepted; $('sRej').textContent = g.rejected;
+    $('sTam').textContent = g.tamper_restores; $('sPoll').textContent = g.polls;
+    $('sPer').textContent = g.poll_period_ms; $('sJit').textContent = g.max_jitter_us;
+    const cl = g.clients || [];
+    $('plugins').innerHTML = cl.map(c => {
+      const seen = c.last_seen_ms_ago < 0 ? 'never' : c.last_seen_ms_ago < 2000 ? 'live' : Math.round(c.last_seen_ms_ago / 1000) + ' s ago';
+      return '<tr><td>' + esc(c.name) + '</td><td>' + c.uid + '</td><td class="acc-' + (c.access === 'request' ? 'request' : 'read') + '">' +
+             esc(c.access) + '</td><td>' + c.calls + '</td><td>' + c.denied + '</td><td>' + seen + '</td></tr>';
+    }).join('') + (g.denied_unknown ? '<tr><td>unknown callers</td><td>-</td><td>none</td><td>-</td><td>' + g.denied_unknown + '</td><td></td></tr>' : '');
+  } else {
+    $('plugins').innerHTML = '<tr><td colspan="6">guard not running</td></tr>';
+    ['envRange', 'envStep', 'envAlarm'].forEach(id => $(id).textContent = 'none');
+    $('envComp').textContent = 'allowed (nothing checks)';
+  }
+
+  $('audit').innerHTML = (s.audit || []).map(line => {
+    const m = line.match(/^(\S+)\s+(\S+)\s+(.*)$/);
+    if (!m) return '<div>' + esc(line) + '</div>';
+    const time = m[1].replace(/^.*T/, '').replace('Z', '');
+    return '<div><span style="color:var(--muted)">' + esc(time) + '</span> <b class="lv-' + esc(m[2]) + '">' +
+           esc(m[2]) + '</b> ' + esc(m[3]) + '</div>';
+  }).join('');
+
+  hist.push({ t: t, sp: (sp !== null && sp < 30) ? sp : 25 });
+  while (hist.length > MAX_PTS) hist.shift();
+  draw();
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+async function refresh() {
+  try {
+    const r = await fetch('/api/state', { cache: 'no-store' });
+    render(await r.json());
+  } catch (e) {
+    $('mode').className = 'pill bad'; $('mode').textContent = 'agent unreachable';
+  }
+}
+setInterval(refresh, 500);
+refresh();
+window.addEventListener('resize', draw);
+</script>
+</body>
+</html>

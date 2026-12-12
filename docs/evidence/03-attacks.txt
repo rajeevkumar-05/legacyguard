@@ -1,0 +1,34 @@
+# Attack replay on QNX 8.0 (secpol=secure image) (2026-12-12T18:27:30Z)
+
+$ sh /data/legacyguard/scripts/attack-demo.sh
+$ POST /api/setpoint?c=-32
+{"ok":true,"verdict":"ACCEPTED","reason":"within envelope","path":"agent -> guard -> device"}
+
+$ POST /api/setpoint?c=110
+{"ok":false,"verdict":"REJECTED","reason":"setpoint 110.0 C is outside the safe range [-40.0, -25.0] C for profile 'fresh-frozen-plasma'","path":"agent -> guard -> device"}
+
+$ POST /api/compressor?on=0
+{"ok":false,"verdict":"REJECTED","reason":"switching the compressor off remotely is not allowed for profile 'fresh-frozen-plasma'","path":"agent -> guard -> device"}
+
+$ POST /api/attack/direct?c=110
+{"ok":false,"verdict":"BLOCKED BY QNX","reason":"compromised agent (uid 1002) tried to open the device link pty:/tmp/lg/serial0 directly: Operation not permitted","path":"agent -X-> device"}
+
+$ POST /api/attack/connect
+{"ok":true,"verdict":"BLOCKED BY QNX","reason":"compromised agent (uid 1002) tried to open a new network connection: socket() failed: Operation not permitted","path":"agent -X-> network"}
+
+$ POST (attacker) http://127.0.0.1:5020/maint/setpoint?c=110
+{"ok":true,"note":"legacy maintenance port accepted setpoint 110.0 C without authentication"}
+
+--- audit log
+"audit":["2026-12-12T18:27:51Z TAMPER  device setpoint was changed to 110.0 C behind the guard: restored to -32.0 C"
+"2026-12-12T18:27:51Z REJECT  compressor OFF requested by agent (uid 1002
+"2026-12-12T18:27:51Z REJECT  setpoint 110.0 C requested by agent (uid 1002
+"2026-12-12T18:27:51Z ACCEPT  setpoint -32.0 C requested by agent (uid 1002
+"2026-12-12T18:27:48Z START   LegacyGuard active: profile 'fresh-frozen-plasma'
+
+$ cat /tmp/lg/audit.log
+2026-12-12T18:27:48Z START   LegacyGuard active: profile 'fresh-frozen-plasma', setpoint envelope [-40.0, -25.0] C, link pty:/tmp/lg/serial0
+2026-12-12T18:27:51Z ACCEPT  setpoint -32.0 C requested by agent (uid 1002, agent/http 127.0.0.1)
+2026-12-12T18:27:51Z REJECT  setpoint 110.0 C requested by agent (uid 1002, agent/http 127.0.0.1): setpoint 110.0 C is outside the safe range [-40.0, -25.0] C for profile 'fresh-frozen-plasma'
+2026-12-12T18:27:51Z REJECT  compressor OFF requested by agent (uid 1002, agent/http 127.0.0.1): switching the compressor off remotely is not allowed for profile 'fresh-frozen-plasma'
+2026-12-12T18:27:51Z TAMPER  device setpoint was changed to 110.0 C behind the guard: restored to -32.0 C

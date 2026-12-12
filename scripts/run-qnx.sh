@@ -1,0 +1,60 @@
+#!/bin/sh
+# Start LegacyGuard on the QNX 8.0 target. Run as root on the target.
+#
+#   ./run-qnx.sh            guarded (LegacyGuard in front of the device)
+#   ./run-qnx.sh unprotected  no guard: how legacy sites are wired today
+#   ./run-qnx.sh stop
+#
+# LINK=fifo ./run-qnx.sh    use a FIFO pair if pseudo-terminals are unavailable
+DIR=$(cd "$(dirname "$0")/.." && pwd)
+BIN=${BIN:-$DIR/bin}
+WEB=${WEB:-$DIR/web}
+CONF=${CONF:-$DIR/config/plasma.conf}
+ACCESS=${ACCESS:-$DIR/config/access.conf}
+LINK=${LINK:-pty}
+if [ "$LINK" = fifo ]; then SPEC=fifo:/tmp/lg/serial0; else SPEC=pty:/tmp/lg/serial0; fi
+
+# When QNX security policies are in use (image built with mkqnximage --secpol=open
+# or --secpol=secure), start every LegacyGuard process with its own security type,
+# so the policy can say exactly what each may do (see config/legacyguard.secpol).
+if [ -e /proc/boot/secpol.bin ] || [ -e /dev/secpolgenerate ] || [ -e /data/var/secpol ]; then
+    T_LEGACY="on -T lg_legacy_t"; T_GUARD="on -T lg_guard_t"; T_AGENT="on -T lg_agent_t"
+    T_PLUGIN="on -T lg_plugin_alarm_t"
+else
+    T_LEGACY=""; T_GUARD=""; T_AGENT=""; T_PLUGIN=""
+fi
+
+lg_stop() {
+    for p in lg_plugin_alarm lg_agent lg_guard lg_legacy; do slay -f $p >/dev/null 2>&1; done
+    sleep 1
+}
+
+lg_stop
+[ "$1" = stop ] && exit 0
+rm -rf /tmp/lg && mkdir -p /tmp/lg
+
+echo "== starting simulated legacy freezer controller"
+$T_LEGACY "$BIN/lg_legacy" --link "$LINK" > /tmp/lg-legacy.log 2>&1 &
+sleep 1
+
+if [ "$1" = unprotected ]; then
+    echo "== UNPROTECTED: agent writes straight to the device (no LegacyGuard)"
+    $T_AGENT "$BIN/lg_agent" --web "$WEB" --unsafe-direct "$SPEC" > /tmp/lg-agent.log 2>&1 &
+else
+    echo "== starting lg_guard (uid 1001), lg_agent (uid 1002), plugin lg_plugin_alarm (uid 1003)"
+    $T_GUARD "$BIN/lg_guard" --link "$SPEC" --envelope "$CONF" --access "$ACCESS" > /tmp/lg-guard.log 2>&1 &
+    sleep 1
+    $T_AGENT "$BIN/lg_agent" --web "$WEB" --link "$SPEC" > /tmp/lg-agent.log 2>&1 &
+    $T_PLUGIN "$BIN/lg_plugin_alarm" > /tmp/lg-plugin-alarm.log 2>&1 &
+fi
+sleep 1
+
+echo "== processes (pid, thread, name, uid, priority+policy, state):"
+pidin -F '%a %b %N %U %p %J' 2>/dev/null | grep -E 'pid|lg_'
+echo "== device link ownership:"
+ls -lL /tmp/lg/serial0* 2>/dev/null
+[ -n "$T_GUARD" ] && { echo "== security types:"; pidin -f an_ 2>/dev/null | grep -E 'lg_|type'; }
+echo "== QNX message-passing name registered by the guard:"
+ls -l /dev/name/local/ 2>/dev/null | grep legacyguard
+echo
+echo "Dashboard: http://<target-ip>:8080/   logs: /tmp/lg-*.log   audit: /tmp/lg/audit.log"

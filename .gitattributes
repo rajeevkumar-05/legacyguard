@@ -1,0 +1,4 @@
+# Built and run on Linux/QNX: keep LF line endings on every platform
+* text=auto eol=lf
+*.png binary
+*.jpg binary

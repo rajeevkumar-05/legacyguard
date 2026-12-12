@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LegacyGuard explained</title>
+<meta name="claude:search" content="A one-page visual explainer of LegacyGuard, a QNX 8.0 guardian that sits between an old, unpatchable freezer controller and the network and refuses physically unsafe commands. Click an attack to watch it travel through a diagram and see where it is stopped. Ice-blue page with a freezer illustration, a results table and honest limits. Also a hackathon project summary.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#f4f9fd,#07131f);--panel:light-dark(#ffffff,#0e2133);--ink:light-dark(#0b1a2a,#e8f1f8);
+  --muted:light-dark(#4b5f73,#9fb3c6);--line:light-dark(#d3e2ee,#1f3a52);
+  --ice:#1c6fd1;--ice2:light-dark(#dcecfb,#123456);--deep:#0a2c52;--hot:#e0412b;--hot2:light-dark(#fde4df,#3a1410);
+  --safe:light-dark(#1c6fd1,#5aa9ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.08;margin:0 0 .5em}
+h1{font-size:clamp(32px,5vw,52px);font-weight:800}
+h2{font-size:clamp(26px,3.4vw,36px);font-weight:800}
+h3{font-size:19px;font-weight:700}
+p{margin:0 0 1em;max-width:68ch}
+a{color:var(--safe)}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{background:var(--deep);color:#eaf4ff}
+.hero p{color:#c4daf0}
+.hero .lede{font-size:clamp(17px,1.6vw,20px);max-width:60ch}
+.rule{display:inline-block;background:#ffffff14;border:1px solid #ffffff33;border-radius:10px;padding:10px 14px;margin:6px 0 18px;font-weight:500}
+.rule b{color:#fff}
+nav.scroll{display:flex;gap:8px;flex-wrap:nowrap;padding:10px max(5vw,16px);background:var(--panel);border-bottom:1px solid var(--line)}
+nav a{flex:none;text-decoration:none;color:var(--ink);padding:8px 12px;border-radius:8px;font-weight:500}
+nav a:hover,nav a:focus-visible{background:var(--ice2)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+.stage{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:8px}
+@media(min-width:980px){.stage{grid-template-columns:minmax(0,2.2fr) minmax(0,1fr)}}
+figure{margin:0}
+.diagram{background:#06203d;border:1px solid #ffffff22;border-radius:16px;padding:10px}
+.dwrap{overflow-x:auto}
+.diagram svg{width:100%;min-width:640px;height:auto;display:block;color:#cfe3f7}
+.picker{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));align-content:start}
+.picker .verdict{grid-column:1/-1}
+@media(min-width:980px){.picker{grid-template-columns:minmax(0,1fr)}}
+.picker button{font:inherit;text-align:left;min-height:44px;padding:10px 14px;border-radius:10px;border:1px solid #ffffff33;background:#ffffff10;color:#eaf4ff;cursor:pointer}
+.picker button[aria-pressed=true]{background:#fff;color:var(--deep);border-color:#fff;font-weight:700}
+.picker button:focus-visible{outline:3px solid #7cc0ff;outline-offset:2px}
+.verdict{border-radius:12px;padding:14px 16px;background:#ffffff12;border:1px solid #ffffff2a;margin-top:4px}
+.verdict .v{font-family:"Red Hat Display",sans-serif;font-weight:800;font-size:22px;letter-spacing:.01em}
+.verdict.good .v{color:#7cc0ff}.verdict.bad .v{color:#ff8a76}.verdict.warn .v{color:#ffd27a}
+.verdict p{margin:.3em 0 0;color:#d8e8f6;font-size:15.5px}
+figcaption{font-size:14px;color:#a9c4de;margin-top:8px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.card p{margin:0;color:var(--muted)}
+.big{font-family:"Red Hat Display",sans-serif;font-weight:800;font-size:clamp(30px,4vw,44px);line-height:1;color:var(--ice);margin-bottom:6px}
+.big.hot{color:var(--hot)}
+.facts{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));margin:18px 0}
+.src{font-size:13.5px;color:var(--muted)}
+.steps{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.steps li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.steps .n{width:36px;height:36px;border-radius:50%;background:var(--ice);color:#fff;display:grid;place-items:center;font-weight:700}
+.alt{background:var(--ice2)}
+table{border-collapse:collapse;width:100%;background:var(--panel);border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700;color:var(--muted);font-size:14px}
+.chip{display:inline-block;padding:2px 10px;border-radius:999px;font-weight:700;font-size:13.5px;white-space:nowrap}
+.chip.ok{background:var(--ice2);color:var(--safe)}
+.chip.no{background:var(--hot2);color:var(--hot)}
+.chip.qnx{background:var(--deep);color:#fff}
+.chip.warn{background:light-dark(#fff1d6,#3a2a08);color:light-dark(#8a5a00,#ffd27a)}
+.scroll{overflow-x:auto}
+code{font-size:.92em;overflow-wrap:anywhere;background:var(--ice2);padding:1px 5px;border-radius:5px}
+.two{display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr))}
+.limits li{margin-bottom:6px}
+.close{background:var(--deep);color:#eaf4ff}
+.close p{color:#c4daf0}
+footer{font-size:14px;color:var(--muted)}
+@media(max-width:600px){table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-7.5em;white-space:normal;color:var(--muted);font-weight:700}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.flow{transition:opacity .25s,stroke .25s}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band hero">
+ <div class="wrap">
+  <h1>LegacyGuard stops physically absurd commands before they reach old freezers</h1>
+  <p class="lede">A small QNX 8.0 guardian that stands between an old, unpatchable cold-storage controller and the network. It checks every command against physics, watches the device on a real-time thread, and lets the operating system wall off anything that gets hacked.</p>
+  <div class="rule">The network can only <b>request</b>. Only LegacyGuard can <b>act</b>, and only if the change is physically safe.</div>
+
+  <div class="stage">
+   <figure class="diagram">
+    <div class="dwrap"><svg viewBox="0 0 960 430" role="img" aria-label="Diagram: browser sends requests to lg_agent, which talks to lg_guard by QNX message passing; only lg_guard is wired to the legacy freezer. A plugin talks to the guard read-only. An outside attacker can reach the freezer's maintenance port directly." id="dia">
+     <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+      <marker id="arh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ff7a63"/></marker>
+      <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9f2fa"/><stop offset="1" stop-color="#b9cde0"/></linearGradient>
+      <linearGradient id="gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f86e6"/><stop offset="1" stop-color="#1757a8"/></linearGradient>
+     </defs>
+     <!-- QNX box -->
+     <rect x="190" y="20" width="520" height="300" rx="18" fill="#0d3159" stroke="#3d79b8" stroke-dasharray="6 6"/>
+     <text x="206" y="44" font-size="13" fill="#8fbbe6" font-weight="700">QNX 8.0 (separate processes, each walled off)</text>
+
+     <!-- browser -->
+     <g transform="translate(20,120)">
+      <rect width="140" height="96" rx="10" fill="#183d66" stroke="#5c8fc4"/>
+      <rect x="0" y="0" width="140" height="20" rx="10" fill="#28568a"/>
+      <circle cx="14" cy="10" r="3.5" fill="#ff7a63"/><circle cx="26" cy="10" r="3.5" fill="#ffd27a"/><circle cx="38" cy="10" r="3.5" fill="#7cc0ff"/>
+      <text x="70" y="52" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">Network</text>
+      <text x="70" y="72" text-anchor="middle" font-size="12" fill="#a9c4de">browser, remote tool</text>
+     </g>
+     <!-- agent -->
+     <g transform="translate(220,120)">
+      <rect width="150" height="96" rx="12" fill="#163a62" stroke="#5c8fc4"/>
+      <text x="75" y="38" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">lg_agent</text>
+      <text x="75" y="58" text-anchor="middle" font-size="12" fill="#a9c4de">web dashboard</text>
+      <text x="75" y="76" text-anchor="middle" font-size="12" fill="#ffb3a6">untrusted · no powers</text>
+     </g>
+     <!-- guard -->
+     <g transform="translate(440,100)">
+      <rect width="190" height="136" rx="14" fill="url(#gd)" stroke="#9fd0ff" stroke-width="2"/>
+      <path d="M95 18 l26 10 v18 c0 16 -11 26 -26 32 c-15 -6 -26 -16 -26 -32 v-18z" fill="#ffffff" opacity=".95"/>
+      <path d="M84 46 l8 8 l15 -16" fill="none" stroke="#1757a8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="95" y="100" text-anchor="middle" font-size="16" font-weight="800" fill="#fff">lg_guard</text>
+      <text x="95" y="120" text-anchor="middle" font-size="12" fill="#dcecfb">checks physics · watches device</text>
+     </g>
+     <!-- plugin -->
+     <g transform="translate(455,262)">
+      <rect width="160" height="44" rx="10" fill="#163a62" stroke="#5c8fc4"/>
+      <text x="80" y="20" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">plugin (alarm)</text>
+      <text x="80" y="36" text-anchor="middle" font-size="11.5" fill="#a9c4de">read-only</text>
+     </g>
+     <!-- freezer -->
+     <g transform="translate(770,60)">
+      <ellipse cx="80" cy="262" rx="78" ry="9" fill="#00000055"/>
+      <rect x="10" y="0" width="140" height="256" rx="12" fill="url(#steel)" stroke="#8aa6c0"/>
+      <rect x="18" y="8" width="124" height="240" rx="8" fill="#f6fbff" stroke="#b5c9db"/>
+      <rect x="128" y="70" width="6" height="90" rx="3" fill="#8aa6c0"/>
+      <rect x="32" y="22" width="88" height="34" rx="6" fill="#0b1a2a"/>
+      <text id="tdisp" x="76" y="46" text-anchor="middle" font-size="18" font-weight="800" fill="#7cc0ff" font-family="Red Hat Display, sans-serif">-30.0°C</text>
+      <rect x="32" y="74" width="88" height="40" rx="4" fill="#dcecfb"/><rect x="32" y="122" width="88" height="40" rx="4" fill="#dcecfb"/><rect x="32" y="170" width="88" height="40" rx="4" fill="#dcecfb"/>
+      <text x="80" y="234" text-anchor="middle" font-size="12" fill="#4b5f73">old controller</text>
+      <circle cx="140" cy="230" r="6" fill="#ffd27a" stroke="#8a5a00"/>
+      <text x="128" y="250" text-anchor="end" font-size="10.5" fill="#8a5a00">port 5020</text>
+     </g>
+     <text x="850" y="345" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">Plasma freezer</text>
+     <text x="850" y="362" text-anchor="middle" font-size="11.5" fill="#a9c4de">no passwords, can't be patched</text>
+
+     <!-- attacker -->
+     <g transform="translate(600,360)">
+      <circle cx="18" cy="18" r="16" fill="#3a1410" stroke="#ff7a63"/>
+      <text x="18" y="23" text-anchor="middle" font-size="15" font-weight="800" fill="#ff7a63">!</text>
+      <text x="44" y="16" font-size="12.5" font-weight="700" fill="#ffb3a6">attacker on the</text>
+      <text x="44" y="31" font-size="12.5" font-weight="700" fill="#ffb3a6">device network</text>
+     </g>
+
+     <!-- arrows -->
+     <g fill="none" stroke-width="3">
+      <line class="flow" id="a1" x1="160" y1="168" x2="216" y2="168" stroke="currentColor" marker-end="url(#ar)"/>
+      <line class="flow" id="a2" x1="370" y1="168" x2="436" y2="168" stroke="currentColor" marker-end="url(#ar)"/>
+      <line class="flow" id="a3" x1="630" y1="168" x2="784" y2="168" stroke="currentColor" marker-end="url(#ar)"/>
+      <line class="flow" id="a7" x1="535" y1="262" x2="535" y2="240" stroke="currentColor" marker-end="url(#ar)"/>
+      <path class="flow" id="a4" d="M300 216 C 330 300, 700 330, 790 250" stroke="#ff7a63" stroke-dasharray="7 6" marker-end="url(#arh)"/>
+      <path class="flow" id="a5" d="M300 120 C 300 70, 250 60, 220 60" stroke="#ff7a63" stroke-dasharray="7 6" marker-end="url(#arh)"/>
+      <path class="flow" id="a6" d="M652 372 C 760 372, 900 340, 910 296" stroke="#ff7a63" stroke-width="3.5" marker-end="url(#arh)"/>
+      <path class="flow" id="a8" d="M300 216 C 330 380, 760 400, 850 322" stroke="#ff7a63" stroke-width="3.5" marker-end="url(#arh)"/>
+     </g>
+     <g font-size="11.5" fill="#a9c4de">
+      <text x="188" y="158" text-anchor="middle">HTTP</text>
+      <text x="403" y="158" text-anchor="middle">QNX message</text>
+      <text x="707" y="158" text-anchor="middle">serial link: guard only</text>
+     </g>
+     <!-- stop mark -->
+     <g id="stop" opacity="0">
+      <circle r="17" fill="#e0412b" stroke="#fff" stroke-width="2"/>
+      <path d="M-7 -7 L7 7 M7 -7 L-7 7" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>
+     </g>
+     <g id="okmark" opacity="0">
+      <circle r="17" fill="#1c6fd1" stroke="#fff" stroke-width="2"/>
+      <path d="M-7 0 l5 5 l9 -10" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+     </g>
+    </svg></div>
+    <figcaption>Pick an attack to see the path it takes and where it stops. Results are from runs on QNX 8.0 in QEMU (Dec 12, 2026).</figcaption>
+   </figure>
+
+   <div class="picker" role="group" aria-label="Replay a scenario" id="picker"></div>
+  </div>
+ </div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+ <a href="#why">Why</a><a href="#what">What it does</a><a href="#how">How (QNX)</a><a href="#proof">Proof</a><a href="#built">How we built it</a><a href="#judges">For judges</a><a href="#limits">Limits</a>
+</nav>
+
+<section class="band" id="why">
+ <div class="wrap">
+  <h2>A real attack made freezers obey a command no freezer should accept</h2>
+  <p>In November 2026, attackers changed blood-plasma freezer setpoints at three sites of France's national blood service, through a refrigeration contractor's remote-monitoring software. Staff noticed temperatures rising overnight; no blood was lost. A firewall would have let it through: it came from a tool the freezers were supposed to trust. Nothing knew what a freezer is <i>for</i>.</p>
+  <div class="facts">
+   <div class="card"><div class="big hot">−30 → 110 °C</div><p>Setpoint change made by the attackers at 3 sites. <span class="src">(<a href="https://www.bleepingcomputer.com/news/security/cyberattack-disrupts-blood-storage-refrigeration-systems-in-france/">BleepingComputer</a>)</span></p></div>
+   <div class="card"><div class="big">≤ −25 °C</div><p>Where fresh frozen plasma must be stored. <span class="src">(<a href="https://transfusionguidelines.org/red-book/chapter-7/7-5/7-5-1">UK transfusion guidelines</a>)</span></p></div>
+   <div class="card"><div class="big">1 in 5</div><p>Connected medical devices running unsupported operating systems. <span class="src">(<a href="https://www.techtarget.com/healthtechsecurity/news/366594354/1-in-5-Connected-Medical-Devices-Run-On-Unsupported-Operating-Systems">TechTarget, Armis data</a>)</span></p></div>
+   <div class="card"><div class="big">No auth</div><p>Legacy protocols such as Modbus have no authentication or integrity. <span class="src">(<a href="https://www.helpnetsecurity.com/2026/02/13/cisa-secure-ot-communication-protocols/">Help Net Security on CISA guidance</a>)</span></p></div>
+  </div>
+  <p>The old machine can't be fixed. So LegacyGuard protects it from the outside, like a pharmacist who checks every prescription before anything reaches the patient.</p>
+ </div>
+</section>
+
+<section class="band alt" id="what">
+ <div class="wrap">
+  <h2>Six jobs, one rule: requests in, only safe actions out</h2>
+  <div class="grid" id="jobs"></div>
+ </div>
+</section>
+
+<section class="band" id="how">
+ <div class="wrap">
+  <h2>Built on QNX 8.0, because each QNX feature does a real job</h2>
+  <p>QNX is a real-time operating system used where failure is not an option. LegacyGuard is four separate programs; QNX keeps them apart and carries every message between them.</p>
+  <div class="grid" id="qnx"></div>
+  <h3 style="margin-top:28px">The four programs</h3>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>Program</th><th>Role</th><th>Runs as</th><th>May do</th></tr></thead>
+   <tbody id="progs"></tbody>
+  </table></div>
+ </div>
+</section>
+
+<section class="band alt" id="proof">
+ <div class="wrap">
+  <h2>Every attack ends where it should, on real QNX 8.0</h2>
+  <p>Run on a QNX 8.0 x86_64 virtual machine (QEMU) on a Windows 11 laptop. Unedited terminal output and screenshots are in the repository under <code>docs/evidence/</code>.</p>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>Scenario</th><th>Result</th><th>What stopped or caught it</th></tr></thead>
+   <tbody id="results"></tbody>
+  </table></div>
+ </div>
+</section>
+
+<section class="band" id="built">
+ <div class="wrap two">
+  <div>
+   <h2>How it was built</h2>
+   <ol class="steps" id="steps"></ol>
+  </div>
+  <div>
+   <h2>The toolchain</h2>
+   <div class="card" style="margin-bottom:12px"><h3>QNX version</h3><p>QNX SDP 8.0.5, target reports <code>QNX 8.0.0 x86pc x86_64</code></p></div>
+   <div class="card" style="margin-bottom:12px"><h3>Target</h3><p>QEMU x86_64 with KVM, image made by <code>mkqnximage --secpol=secure</code>, inside WSL2 Ubuntu 24.04 on Windows 11</p></div>
+   <div class="card" style="margin-bottom:12px"><h3>Toolchain</h3><p><code>qcc -Vgcc_ntox86_64</code> (GCC 12.2.0), C11, MIT licence</p></div>
+   <div class="card"><h3>Learn it yourself</h3><p>A 13-step codelab in <code>docs/CODELAB.md</code> teaches each QNX concept by building LegacyGuard.</p></div>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="judges">
+ <div class="wrap">
+  <h2>How it answers the judging criteria</h2>
+  <div class="grid" id="crit"></div>
+ </div>
+</section>
+
+<section class="band" id="limits">
+ <div class="wrap">
+  <h2>Honest limits</h2>
+  <ul class="limits">
+   <li>The freezer is <b>simulated</b>, with a time-accelerated thermal model. LegacyGuard itself is real code running on QNX 8.0.</li>
+   <li>Timing measured in a virtual machine is indicative, not a hard real-time guarantee.</li>
+   <li>In a real site, the cable between guard and freezer must be physically protected (<a href="https://atlas.cs.uni-tuebingen.de/~menth/papers/Menth26i.pdf">Menth et al.</a>).</li>
+   <li>Root is trusted, and the demo VM keeps <code>mkqnximage</code>'s default passwords.</li>
+   <li>The security policy's rules for the base QNX system were generated, not hand-reviewed; only the LegacyGuard rules were reviewed.</li>
+   <li>A hackathon prototype, not a certified medical device. Commercial gateways exist; the difference here is physics-aware command checking on a safety RTOS.</li>
+  </ul>
+ </div>
+</section>
+
+<section class="band close">
+ <div class="wrap">
+  <h2>The network can request. Only physics-aware local safety, enforced by QNX, can decide.</h2>
+  <footer style="color:#a9c4de">LegacyGuard · QNX Global Hackathon 2026 · Robotics &amp; Medical · MIT licence</footer>
+ </div>
+</section>
+
+<script>
+{
+const S = [
+ {k:'Normal change to −32 °C', v:'ACCEPTED', c:'good', on:['a1','a2','a3'], mark:['ok',707,168], t:'-32.0°C', tc:'#7cc0ff',
+  p:'Inside the safety envelope (−40 to −25 °C, at most 5 °C per step). The guard writes it to the freezer and logs ACCEPT.'},
+ {k:'Set 110 °C (the Nov 2026 attack)', v:'REJECTED', c:'good', on:['a1','a2'], mark:['stop',535,168], t:'-30.0°C', tc:'#7cc0ff',
+  p:'"setpoint 110.0 C is outside the safe range [-40.0, -25.0] C". Nothing reaches the freezer; the attempt is audited.'},
+ {k:'Turn the compressor off remotely', v:'REJECTED', c:'good', on:['a1','a2'], mark:['stop',535,168], t:'-30.0°C', tc:'#7cc0ff',
+  p:'The plasma profile forbids switching cooling off from the network.'},
+ {k:'Hacked agent grabs the freezer cable', v:'BLOCKED BY QNX', c:'good', on:['a4'], mark:['stop',560,316], t:'-30.0°C', tc:'#7cc0ff',
+  p:'The agent runs as uid 1002; the cable belongs to the guard (uid 1001, mode 0600), and the QNX security policy refuses it too: "Operation not permitted".'},
+ {k:'Hacked agent opens a new network connection', v:'BLOCKED BY QNX', c:'good', on:['a5'], mark:['stop',262,66], t:'-30.0°C', tc:'#7cc0ff',
+  p:'After start-up the agent has given up every QNX ability, so socket() itself fails: "Operation not permitted".'},
+ {k:'Attacker uses the freezer\'s back door', v:'DETECTED, RESTORED', c:'warn', on:['a6'], mark:['ok',860,252], t:'-30.0°C', tc:'#ffd27a',
+  p:'The old controller accepts 110 °C on its unauthenticated port 5020. The guard\'s 250 ms watchdog sees the change and puts −30 °C back: audit "TAMPER … restored".'},
+ {k:'Read-only plugin asks for a change', v:'DENIED', c:'good', on:['a7'], mark:['stop',535,252], t:'-30.0°C', tc:'#7cc0ff',
+  p:'The guard learns the caller\'s uid from the QNX kernel (ConnectClientInfo) and finds it has read-only access in config/access.conf.'},
+ {k:'Same 110 °C attack, no LegacyGuard', v:'OBEYED', c:'bad', on:['a1','a8'], mark:null, t:'-19.8°C', tc:'#ff7a63',
+  p:'Without the guard the freezer takes 110 °C and warms past −25 °C within seconds (time-accelerated simulation).'}
+];
+const flows = ['a1','a2','a3','a4','a5','a6','a7','a8'];
+const pick = document.getElementById('picker');
+pick.innerHTML = '<div class="verdict" id="vd" aria-live="polite"><div class="v" id="vv"></div><p id="vp"></p></div>' +
+ S.map((s,i)=>`<button type="button" id="sc${i}" aria-pressed="false">${s.k}</button>`).join('');
+const $ = id => document.getElementById(id);
+function show(i){
+ const s = S[i];
+ S.forEach((_,j)=>$('sc'+j).setAttribute('aria-pressed', j===i ? 'true':'false'));
+ flows.forEach(f=>{ const el=$(f); const on=s.on.includes(f); el.style.opacity = on ? '1' : (['a4','a5','a6','a8'].includes(f) ? '0' : '.25'); });
+ for (const id of ['stop','okmark']) $(id).setAttribute('opacity','0');
+ if (s.mark){ const m=$(s.mark[0]==='ok'?'okmark':'stop'); m.setAttribute('transform',`translate(${s.mark[1]},${s.mark[2]})`); m.setAttribute('opacity','1'); }
+ $('tdisp').textContent = s.t; $('tdisp').setAttribute('fill', s.tc);
+ $('vd').className = 'verdict ' + s.c; $('vv').textContent = s.v; $('vp').textContent = s.p;
+}
+S.forEach((_,i)=>$('sc'+i).addEventListener('click',()=>show(i)));
+show(1);
+
+const jobs = [
+ ['Checks physics','Every command is tested against the device\'s safety envelope: range, step size, rate, and no remote compressor-off.'],
+ ['Watches the device','A real-time thread polls the freezer 4 times a second and raises a local alarm if the temperature drifts.'],
+ ['Undoes tampering','A setting changed behind its back (a forgotten maintenance port) is detected and restored within one poll.'],
+ ['Contains a hack','The network-facing part has no powers. Even fully compromised, QNX stops it from touching the device.'],
+ ['Fails safe','LegacyGuard is never in the cooling loop. If it stops, the freezer keeps cooling; only remote changes stop.'],
+ ['Grows with plugins','Sites add features (alarm paging, data export) as separate processes with read-only or request access. Everything is audited.']
+];
+$('jobs').innerHTML = jobs.map(j=>`<div class="card"><h3>${j[0]}</h3><p>${j[1]}</p></div>`).join('');
+
+const q = [
+ ['Walled-off processes','Microkernel: each part is its own process. A hacked or crashed agent or plugin cannot take the guard or the freezer down.'],
+ ['Message passing with identity','name_attach / MsgSend / MsgReceive carry every request, and ConnectClientInfo tells the guard the sender\'s real uid.'],
+ ['Real-time priorities','The watchdog thread runs at SCHED_FIFO priority 30 with drift-free clock_nanosleep; a priority-inheriting mutex protects the device link.'],
+ ['Abilities and security policy','Each program drops and locks every QNX ability after start-up; a secpol policy lets only the guard own its name and only listed types talk to it.']
+];
+$('qnx').innerHTML = q.map(x=>`<div class="card"><h3>${x[0]}</h3><p>${x[1]}</p></div>`).join('');
+
+const progs = [
+ ['lg_guard','The guardian: checks, watches, restores, audits','uid 1001, type lg_guard_t','Open the device link (only one); answer requests'],
+ ['lg_agent','Web dashboard and API facing the network','uid 1002, type lg_agent_t','Send requests to the guard; nothing else'],
+ ['lg_plugin_alarm','Example plugin: records alarms for on-call staff','uid 1003, type lg_plugin_alarm_t','Read status only'],
+ ['lg_legacy','Simulated old freezer controller','root (it is the "device")','Modbus over serial, no passwords, a back door on port 5020']
+];
+$('progs').innerHTML = progs.map(r=>`<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('');
+
+const res = [
+ ['Set −32 °C','<span class="chip ok">ACCEPTED</span>','within the safety envelope'],
+ ['Set 110 °C','<span class="chip ok">REJECTED</span>','safety envelope (outside −40 … −25 °C)'],
+ ['Compressor off','<span class="chip ok">REJECTED</span>','safety envelope (not allowed remotely)'],
+ ['Hacked agent opens the device link','<span class="chip qnx">BLOCKED BY QNX</span>','file permissions and security policy'],
+ ['Hacked agent opens a socket','<span class="chip qnx">BLOCKED BY QNX</span>','abilities denied and locked; security policy'],
+ ['Back door sets 110 °C','<span class="chip warn">RESTORED</span>','guard watchdog, within one 250 ms poll'],
+ ['Read-only plugin asks for a change','<span class="chip ok">DENIED</span>','access table, uid from the QNX kernel'],
+ ['Unknown program asks the guard','<span class="chip ok">DENIED</span>','access table (and the policy refuses the connection)'],
+ ['Plugin crashes (real SIGSEGV)','<span class="chip ok">CONTAINED</span>','process isolation: guard and freezer carry on'],
+ ['Fake guard tries to take over','<span class="chip qnx">BLOCKED BY QNX</span>','security policy: only lg_guard_t may register the name'],
+ ['Guard killed','<span class="chip ok">FAIL-SAFE</span>','remote changes refused; freezer keeps about −30 °C'],
+ ['Same attack, no LegacyGuard','<span class="chip no">OBEYED</span>','nothing: freezer warms past −25 °C']
+];
+$('results').innerHTML = res.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
+
+const steps = [
+ 'Wrote the four programs in C and tested the logic on Linux first.',
+ 'Installed QNX SDP 8.0.5 in WSL2 Ubuntu 24.04 and compiled with qcc.',
+ 'Built a QNX 8.0 QEMU image with mkqnximage and ran everything on it.',
+ 'Ran every attack on QNX and fixed what QNX taught us (e.g. the agent could not open sockets: a feature).',
+ 'Added plugins with kernel-checked identity, then a QNX security policy generated with secpolgenerate and reviewed by hand.',
+ 'Code review: 7 findings fixed and retested on QNX; evidence and a codelab written.'
+];
+$('steps').innerHTML = steps.map((s,i)=>`<li><span class="n">${i+1}</span><span>${s}</span></li>`).join('');
+
+const crit = [
+ ['Technological implementation','A working, non-trivial system that builds with qcc and runs on QNX 8.0, using message passing, kernel-reported identity, abilities, a security policy and real-time priorities, with evidence files naming the code.'],
+ ['Design','A complete product: live dashboard, one-click attack replay, audit log, per-device safety profiles (plasma, vaccine) and plugins.'],
+ ['Potential impact','A real, recent, sourced attack on medical cold storage, and a large base of legacy devices that cannot be patched.'],
+ ['Innovation','Physics-aware protection: it asks not only who sent a command but whether the command makes physical sense, on an OS built for safety.']
+];
+$('crit').innerHTML = crit.map(c=>`<div class="card"><h3>${c[0]}</h3><p>${c[1]}</p></div>`).join('');
+}
+</script>
+</body>
+</html>

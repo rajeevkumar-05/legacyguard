@@ -1,0 +1,85 @@
+# Plugins, access control and security policy on QNX 8.0 (secpol=secure image) (2026-12-12T18:28:49Z)
+
+$ sh /data/legacyguard/scripts/run-qnx.sh > /dev/null; pidin -f an_ | grep -E 'type|lg_'
+     pid name                                                                             type             
+ 3403800 data/legacyguard/bin/lg_legacy                                                   lg_legacy_t      
+ 3420185 data/legacyguard/bin/lg_guard                                                    lg_guard_t       
+ 3436570 data/legacyguard/bin/lg_agent                                                    lg_agent_t       
+ 3436571 data/legacyguard/bin/lg_plugin_alarm                                             lg_plugin_alarm_ 
+
+## 10. read-only plugin (with the plugin type) asks to change the setpoint
+
+$ on -T lg_plugin_alarm_t /data/legacyguard/bin/lg_plugin_alarm --try-write -31 --out /tmp/lg/x.log --crash-after-ms 1500; echo exit=$?
+2026-12-12T18:29:22Z [plugin/alarm] privileges dropped: uid=1003, all QNX abilities denied and locked
+2026-12-12T18:29:22Z [plugin/alarm] try-write -31 C -> DENIED: 'alarm-notifier' (uid 1003) has read-only access: 'set setpoint' needs request access
+2026-12-12T18:29:22Z [plugin/alarm] watching the guard every 500 ms, notifications -> /tmp/lg/x.log
+2026-12-12T18:29:22Z [plugin/alarm] freezer normal at -31.0 C (on-call notified)
+2026-12-12T18:29:23Zexit=139
+ [plugin/alarm] simulating a plugin bug: NULL pointer dereference
+Memory fault 
+
+## 11. plugin type asks to run as a uid that is not its own (1004)
+#     On the secpol image the policy refuses the uid switch itself (setuid/setgid only to 1003).
+#     On the plain image the same uid reaches the guard and is refused by access.conf (README test 11).
+
+$ on -T lg_plugin_alarm_t /data/legacyguard/bin/lg_plugin_alarm --uid 1004 --out /tmp/lg/y.log; echo exit=$?
+2026-12-12T18:29:24Zexit=1
+ [plugin/alarm] setgid(1004) failed: Operation not permitted
+2026-12-12T18:29:24Z [plugin/alarm] refusing to run with privileges
+
+## 12. a plugin crashes (simulated bug: real SIGSEGV after 1 s): guard, agent and device unaffected
+#     (the admin shell cannot signal other users' processes on this image: slay -s SEGV is refused)
+
+$ on -T lg_plugin_alarm_t /data/legacyguard/bin/lg_plugin_alarm --out /tmp/lg/c.log --crash-after-ms 1000; echo exit=$?; sleep 5; pidin -F '%N %U' | grep lg_; curl -s -X POST 'http://127.0.0.1:8080/api/setpoint?c=-33'; echo
+2026-12-12T18:29:24Z [plugin/alarm] privileges dropped: uid=1003, all QNX abilities denied and locked
+2026-12-12T18:29:24Z [plugin/alarm] watching the guard every 500 ms, notifications -> /tmp/lg/c.log
+2026-12-12T18:29:24Z [plugin/alarm] freezer normal at -29.5 C (on-call notified)
+2026-12-12T18:29:25Z [plugin/alarm] simulating a plugin bug: NULL pointer dereference
+exit=139
+Memory fault 
+lg_legacy                   0
+lg_guard                 1001
+lg_agent                 1002
+lg_plugin_alarm          1003
+{"ok":true,"verdict":"ACCEPTED","reason":"within envelope","path":"agent -> guard -> device"}
+
+## 13. same plugin program and uid 1003, but no plugin security type
+
+$ /data/legacyguard/bin/lg_plugin_alarm --try-write -31 --out /tmp/lg/z.log --crash-after-ms 2000; echo exit=$?
+2026-12-12T18:29:30Z [plugin/alarm] privileges dropped: uid=1003, all QNX abilities denied and locked
+2026-12-12T18:29:30Z [plugin/alarm] try-write: guard unreachable
+2026-12-12T18:29:30Z [plugin/alarm] watching the guard every 500 ms, notifications -> /tmp/lg/z.log
+2026-12-12T18:29:32Z [plugin/alarm] simulating a plugin bug: NULL pointer dereference
+exit=139
+Memory fault 
+
+## audit log so far
+
+$ cat /tmp/lg/audit.log
+2026-12-12T18:29:20Z START   LegacyGuard active: profile 'fresh-frozen-plasma', setpoint envelope [-40.0, -25.0] C, link pty:/tmp/lg/serial0
+2026-12-12T18:29:22Z DENY    set setpoint by alarm-notifier (uid 1003, plugin/alarm-notifier): 'alarm-notifier' (uid 1003) has read-only access: 'set setpoint' needs request access
+2026-12-12T18:29:30Z ACCEPT  setpoint -33.0 C requested by agent (uid 1002, agent/http 127.0.0.1)
+
+## 14. fake guard without the guard type (real guard stopped)
+
+$ slay -f lg_guard; sleep 1; /data/legacyguard/bin/lg_guard --access /data/legacyguard/config/access.conf --envelope /data/legacyguard/config/plasma.conf --link pty:/tmp/lg/serial0; echo exit=$?
+2026-12-12T18:29:33Z [guard] access: uid 1002 'agent' -> request
+2026-12-12T18:29:33Z [guard] access: uid 1003 'alarm-notifier' -> read-only
+2026-12-12T18:29:33Z [guard] cannot register IPC name 'legacyguard': Invalid argument
+exit=1
+
+## 15. fake guard with the plugin type
+
+$ cp /data/legacyguard/config/access.conf /data/legacyguard/config/plasma.conf /tmp/; on -T lg_plugin_alarm_t /data/legacyguard/bin/lg_guard --access /tmp/access.conf --envelope /tmp/plasma.conf --link pty:/tmp/lg/serial0; echo exit=$?
+2026-12-12T18:29:33Z [guard] access: uid 1002 'agent' -> request
+2026-12-12T18:29:33Z [guard] access: uid 1003 'alarm-notifier' -> read-only
+2026-12-12T18:29:33Z [guard] cannot open device link pty:/tmp/lg/serial0: Operation not permitted
+exit=1
+
+## restore normal operation
+
+$ sh /data/legacyguard/scripts/run-qnx.sh > /dev/null; pidin -f an_ | grep lg_
+ 3956760 data/legacyguard/bin/lg_legacy                                                   lg_legacy_t      
+ 3973145 data/legacyguard/bin/lg_guard                                                    lg_guard_t       
+ 3989530 data/legacyguard/bin/lg_agent                                                    lg_agent_t       
+ 3989531 data/legacyguard/bin/lg_plugin_alarm                                             lg_plugin_alarm_ 

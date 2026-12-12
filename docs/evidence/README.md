@@ -1,0 +1,35 @@
+# Evidence: LegacyGuard builds for and runs on QNX 8.0
+
+Captured on **Dec 12, 2026** (UTC times in each file) on a Windows 11 laptop: QNX SDP 8.0.5 in WSL2
+Ubuntu 24.04, target **QNX 8.0 x86_64 on QEMU** (KVM), image built with `mkqnximage`
+(`--secpol=secure --policy=config/legacyguard.secpol`, secure procfs on). The text files are unedited
+command output; each command is shown on a `$` line before its output.
+
+## Terminal transcripts
+
+| File | What it shows | Where in the code |
+|---|---|---|
+| [01-build-qcc.txt](01-build-qcc.txt) | `qcc -V` targets; `make` compiling all four programs with `qcc -Vgcc_ntox86_64`; `file` showing QNX binaries (`interpreter /usr/lib/ldqnx-64.so.2`) | `Makefile` (target `qnx`) |
+| [02-qnx-runtime.txt](02-qnx-runtime.txt) | `uname -a` = `QNX legacyguard 8.0.0 ... x86_64`; compiled security policy in `/proc/boot/secpol.bin`; `pidin`: each process its own uid (guard 1001, agent 1002, plugin 1003), guard poll thread at priority **30 FIFO**; security types `lg_guard_t`, `lg_agent_t`, `lg_plugin_alarm_t`; device link `crw------- user1`; the guard's name `/dev/name/local/legacyguard`; `access.conf`; secure procfs (`/proc/1` files `----------`); start-up logs ("all QNX abilities denied and locked") | `scripts/run-qnx.sh`, `common/lg_common.c` `lg_drop_privileges()`, `common/lg_ipc.c` `lg_ipc_server_create()`, `guard/lg_guard.c` `main()` |
+| [03-attacks.txt](03-attacks.txt) | Attack replay: -32 °C **ACCEPTED**; 110 °C **REJECTED**; compressor off **REJECTED**; hacked agent opens device link **BLOCKED BY QNX**; hacked agent opens a socket **BLOCKED BY QNX**; maintenance-port bypass → audit `TAMPER ... restored` | `guard/envelope.c`, `guard/lg_guard.c` `handle()` and `poll_device()`, `agent/lg_agent.c` |
+| [04-plugins-secpol.txt](04-plugins-secpol.txt) | Read-only plugin's write **DENIED** (uid from the kernel); plugin type cannot switch to another uid; plugin crash (real SIGSEGV, exit 139) leaves guard, agent and device running; same binary and uid but no security type cannot reach the guard; fake guards cannot register the name or open the device link | `common/lg_ipc.c` (`ConnectClientInfo`), `guard/lg_guard.c` `load_access()`/`handle()`, `plugins/lg_plugin_alarm.c`, `config/legacyguard.secpol` |
+| [05-unprotected-failsafe.txt](05-unprotected-failsafe.txt) | Without LegacyGuard the same 110 °C command is obeyed and the freezer warms from -29.1 °C past -25 °C to -23.9 °C in 8 s (time-accelerated model); with the guard killed, remote changes are refused ("fail-safe") and the device keeps holding about -30 °C | `scripts/run-qnx.sh unprotected`, `agent/lg_agent.c` |
+
+## Dashboard screenshots (Windows browser → `http://localhost:8080/` → QNX target)
+
+| File | What it shows |
+|---|---|
+| [10-dashboard-guarded-on-qnx.jpg](10-dashboard-guarded-on-qnx.jpg) | Header "GUARDED BY LEGACYGUARD" and "RUNNING ON QNX 8.0.0 X86PC" (from `uname` on the target); live temperature around -30 °C |
+| [11-attack-110C-rejected.jpg](11-attack-110C-rejected.jpg) | Attack 1 (110 °C): **REJECTED**, outside [-40, -25] °C; audit entry with the agent's kernel-reported uid 1002 |
+| [12-hacked-agent-blocked-by-qnx.jpg](12-hacked-agent-blocked-by-qnx.jpg) | Attack 3: **BLOCKED BY QNX**, agent uid 1002 cannot open the device link ("Operation not permitted") |
+| [13-maintenance-bypass-detected-restored.jpg](13-maintenance-bypass-detected-restored.jpg) | Attack 4: the device accepts 110 °C on its unauthenticated port; the setpoint spike on the chart; audit `TAMPER ... restored to -30.0 C`; tamper restores = 1 |
+| [14-agent-socket-blocked-and-plugins.jpg](14-agent-socket-blocked-and-plugins.jpg) | Attack 5: **BLOCKED BY QNX**, `socket()` refused; "Plugins & access" card: agent uid 1002 *request*, alarm-notifier uid 1003 *read-only*, both live |
+| [15-unprotected-same-attack-warms.jpg](15-unprotected-same-attack-warms.jpg) | Same attack with no guard: **WRITTEN**, setpoint 110 °C, temperature already -19.8 °C and rising, "Unsafe temperature: nothing is watching"; envelope "none", flow "no guard" |
+
+## Notes
+
+- The legacy freezer is **simulated** (time-accelerated thermal model); LegacyGuard itself is real code
+  running on QNX 8.0.
+- Timing under QEMU is indicative only. `pidin` shows the guard's request thread at the priority of
+  the client it is serving (QNX message passing lends the client's priority), so it often reads 10.
+- Screenshots were taken with a browser viewport of 1280×900 and saved at reduced size.

@@ -1,0 +1,85 @@
+# LegacyGuard on QNX 8.0, QEMU x86_64 (KVM) in WSL2 (2026-12-12T18:27:24Z)
+# image: mkqnximage --type=qemu --arch=x86_64 --secpol=secure --policy=config/legacyguard.secpol
+
+$ uname -a
+QNX legacyguard 8.0.0 2026/06/05-16:26:03EDT x86pc x86_64
+
+$ ls -l /proc/boot/secpol.bin
+-r-xr-xr-x  1 root root 7360 2026-12-12 18:22 /proc/boot/secpol.bin
+
+$ sh /data/legacyguard/scripts/run-qnx.sh
+== starting simulated legacy freezer controller
+== starting lg_guard (uid 1001), lg_agent (uid 1002), plugin lg_plugin_alarm (uid 1003)
+== processes (pid, thread, name, uid, priority+policy, state):
+     pid tid name                      uid prio STATE         
+  999446   1 lg_legacy                   0  10r SIGWAITINFO   
+ 1015831   1 lg_guard                 1001  10f RECEIVE       
+ 1015831   2 lg_guard                 1001  30f NANOSLEEP     
+ 1032216   1 lg_agent                 1002  10f REPLY         
+ 1032217   1 lg_plugin_alarm          1003  10r NANOSLEEP     
+ 1056796   1 pidin                       0  10r REPLY         
+== device link ownership:
+crw-------  1 user1 root 5,   0 2026-12-12 18:27 /tmp/lg/serial0
+== security types:
+     pid name                                                                             type             
+  999446 data/legacyguard/bin/lg_legacy                                                   lg_legacy_t      
+ 1015831 data/legacyguard/bin/lg_guard                                                    lg_guard_t       
+ 1032216 data/legacyguard/bin/lg_agent                                                    lg_agent_t       
+ 1032217 data/legacyguard/bin/lg_plugin_alarm                                             lg_plugin_alarm_ 
+== QNX message-passing name registered by the guard:
+nrw-rw-rw-  1 root root 0 2026-12-12 18:27 legacyguard
+
+Dashboard: http://<target-ip>:8080/   logs: /tmp/lg-*.log   audit: /tmp/lg/audit.log
+
+$ pidin -F '%a %b %N %U %p %J' | grep -E 'pid|lg_'
+     pid tid name                      uid prio STATE         
+  999446   1 lg_legacy                   0  10r SIGWAITINFO   
+ 1015831   1 lg_guard                 1001  10f RECEIVE       
+ 1015831   2 lg_guard                 1001  30f NANOSLEEP     
+ 1032216   1 lg_agent                 1002  10f REPLY         
+ 1032217   1 lg_plugin_alarm          1003  10r NANOSLEEP     
+ 1142811   1 pidin                       0  10r REPLY         
+
+$ pidin -f an_ | grep -E 'type|lg_'
+     pid name                                                                             type             
+  999446 data/legacyguard/bin/lg_legacy                                                   lg_legacy_t      
+ 1015831 data/legacyguard/bin/lg_guard                                                    lg_guard_t       
+ 1032216 data/legacyguard/bin/lg_agent                                                    lg_agent_t       
+ 1032217 data/legacyguard/bin/lg_plugin_alarm                                             lg_plugin_alarm_ 
+
+$ ls -l /tmp/lg/serial0 /dev/ttyp0
+crw-------  1 user1 root 5,   0 2026-12-12 18:27 /dev/ttyp0
+lrwxrwxrwx  1 root  root     10 2026-12-12 18:27 /tmp/lg/serial0 -> /dev/ttyp0
+
+$ ls -l /dev/name/local/
+total 0
+nrw-rw-rw-  1 root root 0 2026-12-12 18:27 legacyguard
+
+$ cat /data/legacyguard/config/access.conf
+# Who may talk to lg_guard, and what they may do.
+#   <uid> <read|request> <name>
+# The uid is taken from the QNX kernel (ConnectClientInfo) for every message,
+# so a process cannot claim to be someone else. Anyone not listed is refused.
+#   read    = status only (temperature, alarms, audit)
+#   request = may also ask for changes; every change is still checked
+#             against the safety envelope. Nobody gets more than that.
+1002 request agent            # lg_agent: the network-facing dashboard/API
+1003 read    alarm-notifier   # plugins/lg_plugin_alarm: pages on-call staff
+
+$ ls -l /proc/1 | head -5
+total 0
+----------  1 root root 0 2026-12-12 18:27 as
+----------  1 root root 0 2026-12-12 18:27 cmdline
+----------  1 root root 0 2026-12-12 18:27 ctl
+----------  1 root root 0 2026-12-12 18:27 exefile
+
+$ cat /tmp/lg-guard.log /tmp/lg-agent.log /tmp/lg-plugin-alarm.log
+2026-12-12T18:27:48Z [guard] access: uid 1002 'agent' -> request
+2026-12-12T18:27:48Z [guard] access: uid 1003 'alarm-notifier' -> read-only
+2026-12-12T18:27:48Z [guard] privileges dropped: uid=1001, all QNX abilities denied and locked
+2026-12-12T18:27:48Z [guard] START   LegacyGuard active: profile 'fresh-frozen-plasma', setpoint envelope [-40.0, -25.0] C, link pty:/tmp/lg/serial0
+2026-12-12T18:27:49Z [agent] privileges dropped: uid=1002, all QNX abilities denied and locked
+2026-12-12T18:27:49Z [agent] dashboard on http://0.0.0.0:8080/ (mode: guarded)
+2026-12-12T18:27:49Z [plugin/alarm] privileges dropped: uid=1003, all QNX abilities denied and locked
+2026-12-12T18:27:49Z [plugin/alarm] watching the guard every 500 ms, notifications -> /tmp/lg/alerts.log
+2026-12-12T18:27:49Z [plugin/alarm] freezer normal at -29.8 C (on-call notified)

@@ -1,0 +1,6 @@
+build/
+*.o
+
+# private working notes (kept on this laptop, never pushed)
+CONTEXT.md
+HANDOFF.md

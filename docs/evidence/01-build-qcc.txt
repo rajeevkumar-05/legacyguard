@@ -1,0 +1,24 @@
+# LegacyGuard build with QNX qcc (2026-12-12T18:27:23Z)
+# host: Ubuntu 24.04.5 LTS, WSL2 on Windows 11
+
+$ source ~/qnx800/qnxsdp-env.sh && qcc -V
+cc: targets available in /home/rajee/qnx800/host/linux/x86_64/etc/qcc:
+	12.2.0,gcc_ntoaarch64le_cxx
+	12.2.0,gcc_ntox86_64_cxx
+	12.2.0,gcc_ntoaarch64le_gpp
+	12.2.0,gcc_ntox86_64	(default)
+	12.2.0,gcc_ntox86_64_gpp
+	12.2.0,gcc_ntoaarch64le
+
+$ make
+mkdir -p build/qnx-x86_64
+qcc -Vgcc_ntox86_64 -std=gnu11 -O2 -Wall -Wextra -Wno-unused-parameter -o build/qnx-x86_64/lg_guard guard/lg_guard.c guard/envelope.c common/lg_common.c common/modbus.c common/lg_link.c common/lg_ipc.c -lsocket
+qcc -Vgcc_ntox86_64 -std=gnu11 -O2 -Wall -Wextra -Wno-unused-parameter -o build/qnx-x86_64/lg_agent agent/lg_agent.c common/lg_common.c common/modbus.c common/lg_link.c common/lg_ipc.c -lsocket
+qcc -Vgcc_ntox86_64 -std=gnu11 -O2 -Wall -Wextra -Wno-unused-parameter -o build/qnx-x86_64/lg_legacy legacy/lg_legacy.c common/lg_common.c common/modbus.c common/lg_link.c common/lg_ipc.c -lsocket
+qcc -Vgcc_ntox86_64 -std=gnu11 -O2 -Wall -Wextra -Wno-unused-parameter -o build/qnx-x86_64/lg_plugin_alarm plugins/lg_plugin_alarm.c common/lg_common.c common/modbus.c common/lg_link.c common/lg_ipc.c -lsocket
+
+$ file build/qnx-x86_64/*
+build/qnx-x86_64/lg_agent:        ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/ldqnx-64.so.2, BuildID[md5/uuid]=edf6533b71dfd0eed2cdf2ab5f5610ad, with debug_info, not stripped
+build/qnx-x86_64/lg_guard:        ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/ldqnx-64.so.2, BuildID[md5/uuid]=6edbfa8c3f44da19ee39467591833ad0, with debug_info, not stripped
+build/qnx-x86_64/lg_legacy:       ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/ldqnx-64.so.2, BuildID[md5/uuid]=8b4214d96e5e0b8529cddef40799bb3c, with debug_info, not stripped
+build/qnx-x86_64/lg_plugin_alarm: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/ldqnx-64.so.2, BuildID[md5/uuid]=0e563fcbae88217e42ce367a8b9f8e7d, with debug_info, not stripped

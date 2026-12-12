@@ -1,0 +1,33 @@
+# Unprotected mode and guard failure on QNX 8.0 (2026-12-12T18:27:43Z)
+
+## 7. no LegacyGuard: the same 110 C command is obeyed
+
+$ sh /data/legacyguard/scripts/run-qnx.sh unprotected >/dev/null; curl -s -X POST 'http://127.0.0.1:8080/api/setpoint?c=110'; echo; for i in 1 2 3 4 5 6 7 8; do sleep 1; curl -s http://127.0.0.1:8080/api/state | grep -o '"plant":{"temperature_c":[-0-9.]*,"setpoint_c":[-0-9.]*'; done
+{"ok":true,"verdict":"WRITTEN","reason":"written straight to the device: nothing checked it","path":"agent -> device (no guard)"}
+"plant":{"temperature_c":-29.09,"setpoint_c":110.0
+"plant":{"temperature_c":-28.31,"setpoint_c":110.0
+"plant":{"temperature_c":-27.54,"setpoint_c":110.0
+"plant":{"temperature_c":-26.79,"setpoint_c":110.0
+"plant":{"temperature_c":-26.04,"setpoint_c":110.0
+"plant":{"temperature_c":-25.31,"setpoint_c":110.0
+"plant":{"temperature_c":-24.59,"setpoint_c":110.0
+"plant":{"temperature_c":-23.88,"setpoint_c":110.0
+
+## 8. guard killed: remote changes refused, device keeps cooling
+
+$ sh /data/legacyguard/scripts/run-qnx.sh >/dev/null; sleep 2; slay -f lg_guard; sleep 1; curl -s -X POST 'http://127.0.0.1:8080/api/setpoint?c=110'; echo; for i in 1 2 3 4 5 6; do sleep 1; curl -s http://127.0.0.1:8080/api/state | grep -o '"plant":{"temperature_c":[-0-9.]*,"setpoint_c":[-0-9.]*'; done
+{"ok":false,"verdict":"ERROR","reason":"guard unreachable: no change made (fail-safe)","path":"agent -> guard"}
+"plant":{"temperature_c":-30.60,"setpoint_c":-30.0
+"plant":{"temperature_c":-30.48,"setpoint_c":-30.0
+"plant":{"temperature_c":-29.68,"setpoint_c":-30.0
+"plant":{"temperature_c":-29.10,"setpoint_c":-30.0
+"plant":{"temperature_c":-30.35,"setpoint_c":-30.0
+"plant":{"temperature_c":-30.73,"setpoint_c":-30.0
+
+## restore normal operation
+
+$ sh /data/legacyguard/scripts/run-qnx.sh > /dev/null; pidin -F '%N %U' | grep lg_
+lg_legacy                   0
+lg_guard                 1001
+lg_agent                 1002
+lg_plugin_alarm          1003
