@@ -20,12 +20,17 @@ command output; each command is shown on a `$` line before its output.
 
 | File | What it shows |
 |---|---|
-| [10-dashboard-guarded-on-qnx.jpg](10-dashboard-guarded-on-qnx.jpg) | Header "GUARDED BY LEGACYGUARD" and "RUNNING ON QNX 8.0.0 X86PC" (from `uname` on the target); live temperature around -30 °C |
-| [11-attack-110C-rejected.jpg](11-attack-110C-rejected.jpg) | Attack 1 (110 °C): **REJECTED**, outside [-40, -25] °C; audit entry with the agent's kernel-reported uid 1002 |
+| [10-dashboard-guarded-on-qnx.jpg](10-dashboard-guarded-on-qnx.jpg) | Header "GUARDED BY LEGACYGUARD" and "RUNNING ON QNX 8.0.0 X86PC" (from `uname` on the target); live temperature near -30 °C; attacks 1-7 |
+| [11-attack-110C-rejected.jpg](11-attack-110C-rejected.jpg) | Attack 1 (110 °C): **REJECTED**, outside [-40, -25] °C |
 | [12-hacked-agent-blocked-by-qnx.jpg](12-hacked-agent-blocked-by-qnx.jpg) | Attack 3: **BLOCKED BY QNX**, agent uid 1002 cannot open the device link ("Operation not permitted") |
-| [13-maintenance-bypass-detected-restored.jpg](13-maintenance-bypass-detected-restored.jpg) | Attack 4: the device accepts 110 °C on its unauthenticated port; the setpoint spike on the chart; audit `TAMPER ... restored to -30.0 C`; tamper restores = 1 |
-| [14-agent-socket-blocked-and-plugins.jpg](14-agent-socket-blocked-and-plugins.jpg) | Attack 5: **BLOCKED BY QNX**, `socket()` refused; "Plugins & access" card: agent uid 1002 *request*, alarm-notifier uid 1003 *read-only*, both live |
-| [15-unprotected-same-attack-warms.jpg](15-unprotected-same-attack-warms.jpg) | Same attack with no guard: **WRITTEN**, setpoint 110 °C, temperature already -19.8 °C and rising, "Unsafe temperature: nothing is watching"; envelope "none", flow "no guard" |
+| [13-maintenance-bypass-detected-restored.jpg](13-maintenance-bypass-detected-restored.jpg) | Attack 4: the device accepts 110 °C on its unauthenticated port; the guard restores it (tamper restores = 1) |
+| [14-agent-socket-blocked-and-plugins.jpg](14-agent-socket-blocked-and-plugins.jpg) | Attack 5: **BLOCKED BY QNX**, the agent's `socket()` is refused |
+| [15-unprotected-same-attack-warms.jpg](15-unprotected-same-attack-warms.jpg) | Same attack with no guard: **WRITTEN**, setpoint 110 °C, -21.2 °C and rising, "Unsafe temperature: nothing is watching"; envelope "none", flow "no guard" |
+| [16-stolen-login-held-for-onsite-confirm.jpg](16-stolen-login-held-for-onsite-confirm.jpg) | Attack 6 (valid login, -27.5 °C): **PENDING**, "nothing has been changed", waiting for `lg_panel confirm -27.5`; on-call notified |
+| [17-stolen-login-budget-used-up.jpg](17-stolen-login-budget-used-up.jpg) | Attack 7 (small "safe" changes in a row): 3 accepted, the next **REJECTED** ("budget used up"); budget bar full; "possible misuse of valid credentials" sent to on-call |
+| [18-platelet-profile-same-binaries.jpg](18-platelet-profile-same-binaries.jpg) | The same binaries with `config/platelet.conf`: dashboard relabelled ("Platelet incubator / agitator", 20.0 ... 24.0 °C, alarm below/above); "agitator off" **REJECTED** |
+
+Screenshots 10-18 were retaken on Dec 13 with the `option-c` dashboard; the stolen-login defences card is shown in 16-17.
 
 ## Notes
 

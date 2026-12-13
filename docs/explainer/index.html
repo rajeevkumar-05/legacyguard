@@ -183,7 +183,7 @@ footer{font-size:14px;color:var(--muted)}
       <path d="M-7 0 l5 5 l9 -10" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
      </g>
     </svg></div>
-    <figcaption>Pick an attack to see the path it takes and where it stops. Results are from runs on QNX 8.0 in QEMU (Dec 12, 2026).</figcaption>
+    <figcaption>Pick an attack to see the path it takes and where it stops. Results are from runs on QNX 8.0 in QEMU (Dec 12-13, 2026).</figcaption>
    </figure>
 
    <div class="picker" role="group" aria-label="Replay a scenario" id="picker"></div>
@@ -211,7 +211,7 @@ footer{font-size:14px;color:var(--muted)}
 
 <section class="band alt" id="what">
  <div class="wrap">
-  <h2>Six jobs, one rule: requests in, only safe actions out</h2>
+  <h2>Eight jobs, one rule: requests in, only safe actions out</h2>
   <div class="grid" id="jobs"></div>
  </div>
 </section>
@@ -232,7 +232,7 @@ footer{font-size:14px;color:var(--muted)}
 <section class="band alt" id="proof">
  <div class="wrap">
   <h2>Every attack ends where it should, on real QNX 8.0</h2>
-  <p>Run on a QNX 8.0 x86_64 virtual machine (QEMU) on a Windows 11 laptop. Unedited terminal output and screenshots are in the repository under <code>docs/evidence/</code>.</p>
+  <p>Run on a QNX 8.0 x86_64 virtual machine (QEMU) on a Windows 11 laptop: all 37 regression checks pass. Unedited terminal output and screenshots are in the repository under <code>docs/evidence/</code>.</p>
   <div class="scroll"><table class="stack">
    <thead><tr><th>Scenario</th><th>Result</th><th>What stopped or caught it</th></tr></thead>
    <tbody id="results"></tbody>
@@ -272,6 +272,7 @@ footer{font-size:14px;color:var(--muted)}
    <li>In a real site, the cable between guard and freezer must be physically protected (<a href="https://atlas.cs.uni-tuebingen.de/~menth/papers/Menth26i.pdf">Menth et al.</a>).</li>
    <li>Root is trusted, and the demo VM keeps <code>mkqnximage</code>'s default passwords.</li>
    <li>The security policy's rules for the base QNX system were generated, not hand-reviewed; only the LegacyGuard rules were reviewed.</li>
+   <li>Not yet deployable as is: it needs a physical guard box, testing with real device models, its own temperature sensor (today it trusts the device's reading), user accounts and HTTPS, and safety/security certification.</li>
    <li>A hackathon prototype, not a certified medical device. Commercial gateways exist; the difference here is physics-aware command checking on a safety RTOS.</li>
   </ul>
  </div>
@@ -301,6 +302,10 @@ const S = [
   p:'The old controller accepts 110 °C on its unauthenticated port 5020. The guard\'s 250 ms watchdog sees the change and puts −30 °C back: audit "TAMPER … restored".'},
  {k:'Read-only plugin asks for a change', v:'DENIED', c:'good', on:['a7'], mark:['stop',535,252], t:'-30.0°C', tc:'#7cc0ff',
   p:'The guard learns the caller\'s uid from the QNX kernel (ConnectClientInfo) and finds it has read-only access in config/access.conf.'},
+ {k:'Stolen login: −27.5 °C, near the limit', v:'HELD FOR ON-SITE OK', c:'warn', on:['a1','a2'], mark:['stop',535,168], t:'-30.0°C', tc:'#ffd27a',
+  p:'Valid credentials, a "safe" value, but close to the limit: the guard holds it until someone at the freezer confirms that exact value on the panel. Nothing changes meanwhile; on-call staff are notified.'},
+ {k:'Stolen login: small "safe" changes in a row', v:'REJECTED: BUDGET', c:'good', on:['a1','a2'], mark:['stop',535,168], t:'-31.0°C', tc:'#7cc0ff',
+  p:'Each change passes physics, but only 3 remote changes are allowed per 24 h. The 4th is refused and reported as "possible misuse of valid credentials".'},
  {k:'Same 110 °C attack, no LegacyGuard', v:'OBEYED', c:'bad', on:['a1','a8'], mark:null, t:'-19.8°C', tc:'#ff7a63',
   p:'Without the guard the freezer takes 110 °C and warms past −25 °C within seconds (time-accelerated simulation).'}
 ];
@@ -327,7 +332,9 @@ const jobs = [
  ['Undoes tampering','A setting changed behind its back (a forgotten maintenance port) is detected and restored within one poll.'],
  ['Contains a hack','The network-facing part has no powers. Even fully compromised, QNX stops it from touching the device.'],
  ['Fails safe','LegacyGuard is never in the cooling loop. If it stops, the freezer keeps cooling; only remote changes stop.'],
- ['Grows with plugins','Sites add features (alarm paging, data export) as separate processes with read-only or request access. Everything is audited.']
+ ['Grows with plugins','Sites add features (alarm paging, data export) as separate processes with read-only or request access. Everything is audited.'],
+ ['Resists stolen logins','A change budget per day, and changes near the limit held until someone at the device confirms that exact value. Every change is announced to on-call staff.'],
+ ['Fits other devices','A device profile describes the machine. The same binaries protect a plasma freezer and a platelet incubator/agitator (20–24 °C, alarms on both sides).']
 ];
 $('jobs').innerHTML = jobs.map(j=>`<div class="card"><h3>${j[0]}</h3><p>${j[1]}</p></div>`).join('');
 
@@ -358,6 +365,10 @@ const res = [
  ['Unknown program asks the guard','<span class="chip ok">DENIED</span>','access table (and the policy refuses the connection)'],
  ['Plugin crashes (real SIGSEGV)','<span class="chip ok">CONTAINED</span>','process isolation: guard and freezer carry on'],
  ['Fake guard tries to take over','<span class="chip qnx">BLOCKED BY QNX</span>','security policy: only lg_guard_t may register the name'],
+ ['Stolen login asks for −27.5 °C','<span class="chip warn">HELD</span>','on-site confirmation of that exact value and request number'],
+ ['Stolen login swaps the held value','<span class="chip ok">REJECTED</span>','one held change at a time'],
+ ['Stolen login: 4th small change','<span class="chip ok">REJECTED</span>','change budget (3 per 24 h)'],
+ ['Platelet profile: 19 °C, 25 °C, agitator off','<span class="chip ok">REJECTED</span>','same binaries, different device profile'],
  ['Guard killed','<span class="chip ok">FAIL-SAFE</span>','remote changes refused; freezer keeps about −30 °C'],
  ['Same attack, no LegacyGuard','<span class="chip no">OBEYED</span>','nothing: freezer warms past −25 °C']
 ];

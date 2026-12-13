@@ -283,7 +283,9 @@ function applyDevice(d) {
   const lim = d.alarm_low_c === null ? '≤ ' + d.alarm_c.toFixed(1) + ' °C' : d.alarm_low_c.toFixed(1) + ' … ' + d.alarm_c.toFixed(1) + ' °C';
   $('limit').textContent = lim;
   $('lgLimit').textContent = (d.alarm_low_c === null ? d.alarm_c + ' °C' : d.alarm_low_c + ' / ' + d.alarm_c + ' °C') + ' safe limit';
-  $('lblAlarm').textContent = d.alarm_low_c === null ? 'Alarm above' : 'Alarm outside';
+  $('lblAlarm').textContent = d.alarm_low_c === null ? 'Alarm above' : 'Alarm below / above';
+  // a sensible starting value for the operator's setpoint box: middle of the safe range
+  $('spIn').value = String(Math.round((d.min_c + d.max_c) / 2 * 2) / 2);
   document.title = 'LegacyGuard: ' + d.name;
 }
 const unsafe = t => t !== null && (t > DEV.alarm_c || (DEV.alarm_low_c !== null && t < DEV.alarm_low_c));
@@ -444,7 +446,7 @@ function render(s) {
   if (g) {
     $('envRange').textContent = g.envelope.min_c.toFixed(1) + ' … ' + g.envelope.max_c.toFixed(1) + ' °C';
     $('envStep').textContent = g.envelope.step_c.toFixed(1) + ' °C';
-    $('envAlarm').textContent = g.envelope.alarm_c.toFixed(1) + ' °C';
+    $('envAlarm').textContent = (DEV.alarm_low_c === null ? '' : DEV.alarm_low_c.toFixed(1) + ' / ') + g.envelope.alarm_c.toFixed(1) + ' °C';
     $('envComp').textContent = 'not allowed';
     $('sAcc').textContent = g.accepted; $('sRej').textContent = g.rejected;
     $('sTam').textContent = g.tamper_restores; $('sPoll').textContent = g.polls;
