@@ -136,6 +136,7 @@ Prerequisites: QNX SDP 8.0 (free non-commercial licence: <https://qnx.com/getqnx
 supported x86_64 host (Windows 11, Ubuntu 22.04/24.04 or RHEL 9).
 
 ```bash
+git clone https://github.com/rajeevkumar-05/legacyguard.git && cd legacyguard
 source ~/qnx800/qnxsdp-env.sh        # path depends on your SDP install
 make                                  # builds build/qnx-x86_64/{lg_guard,lg_agent,lg_legacy} with qcc
 ```

@@ -72,12 +72,16 @@ which mkqnximage  # ~/qnx800/host/common/bin/mkqnximage
 
 ## 4. Build LegacyGuard
 
-Build from a copy inside the Linux filesystem (strip Windows line endings if the files came from
-Windows):
+Get the code inside the Linux filesystem:
 
 ```bash
-cp -r /mnt/c/Users/<windows-user>/legacyguard ~/legacyguard && cd ~/legacyguard
-find . -type f \( -name '*.c' -o -name '*.h' -o -name '*.sh' -o -name Makefile -o -name '*.conf' -o -name '*.html' \) -exec sed -i 's/\r$//' {} +
+git clone https://github.com/rajeevkumar-05/legacyguard.git ~/legacyguard && cd ~/legacyguard
+```
+
+(If you copied the folder from Windows instead of cloning, strip Windows line endings first:
+`find . -type f \( -name '*.c' -o -name '*.h' -o -name '*.sh' -o -name Makefile -o -name '*.conf' -o -name '*.html' \) -exec sed -i 's/\r$//' {} +`.)
+
+```bash
 source ~/qnx800/qnxsdp-env.sh
 make              # qcc -Vgcc_ntox86_64 ... -> build/qnx-x86_64/{lg_guard,lg_agent,lg_legacy}
 file build/qnx-x86_64/lg_guard   # "interpreter /usr/lib/ldqnx-64.so.2" = a QNX binary

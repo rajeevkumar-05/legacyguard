@@ -24,8 +24,19 @@ undoes tampering. Then you harden it with QNX's own security features.
 - About 2–3 hours, plus downloads *(our estimate)*
 - Basic C and shell. No QNX experience needed.
 
-Every command and output below was run on QNX SDP 8.0.5 and a QNX 8.0 QEMU target on Dec 12, 2026.
-The full source is in this repository; the unedited outputs are in [`docs/evidence/`](evidence/).
+Every command and output below was run on QNX SDP 8.0.5 and a QNX 8.0 QEMU target on Dec 12-13, 2026.
+
+**Get the code.** Everything this codelab refers to is in one public repository:
+<https://github.com/rajeevkumar-05/legacyguard> (MIT licence). In your Linux shell (on Windows: in
+WSL2 Ubuntu 24.04, see step 2):
+
+```bash
+git clone https://github.com/rajeevkumar-05/legacyguard.git ~/legacyguard
+cd ~/legacyguard
+```
+
+File names in this codelab (such as `guard/lg_guard.c`) are relative to that folder, and the links open
+the files on GitHub. The unedited outputs of our runs are in [`docs/evidence/`](evidence/).
 
 ---
 
@@ -66,6 +77,8 @@ Follow [`docs/QNX_SETUP.md`](QNX_SETUP.md) steps 1–5. In short:
 3. Install the QNX Software Center and **QNX Software Development Platform 8.0.5** into `~/qnx800`
    (QNX's WSL2 guide: <https://qnx.software/en/blog/2026/using-qnx-sdp-with-wsl2-on-windows>).
 4. Build and boot a QEMU image with `mkqnximage`.
+5. Get the code with `git clone` (see "Get the code" above), build it with `make`, and copy it to the
+   target with `TARGET=root@<target-ip> ./scripts/deploy.sh`.
 
 **Check your work:**
 
