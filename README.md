@@ -193,7 +193,7 @@ and forwards ports 8080 and 5020 so that `http://localhost:8080/` works in a Win
 | 28 | While a change is held, the stolen login asks for another one (swap attempt) | **REJECTED**: "already waiting for on-site confirmation" | verified Dec 13 |
 | 29 | The confirm names a different value or an old request number | Refused: nothing applied (the panel and the guard both check) | verified Dec 13 |
 
-Unit tests (host only): `make host-test`. 24 checks: safety envelope and Modbus framing.
+Unit tests: `make host-test` on a Linux host (45 checks: 37 safety envelope, change budget, confirmation zone and device profiles; 8 Modbus framing; verified Dec 13 with GCC 13.3, no warnings). The envelope tests also run on the QNX target (compiled with `qcc`).
 
 ## Testing on a non-QNX host (development only)
 

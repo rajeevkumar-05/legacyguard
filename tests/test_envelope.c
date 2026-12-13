@@ -13,7 +13,7 @@ int main(void)
 {
     lg_envelope e;
     lg_envelope_defaults(&e);
-    lg_env_state st = { -300, 0 };
+    lg_env_state st = { .approved_sp_x10 = -300 };
     char why[200];
 
     CHECK(lg_env_check_setpoint(&e, &st, -320, 10000, why, sizeof why) == 1,
@@ -31,7 +31,7 @@ int main(void)
           "-40.0 C in one jump from -30.0 C is rejected (max step 5 C)");
     CHECK(strstr(why, "maximum step") != NULL, "...because of the step limit");
 
-    lg_env_state recent = { -300, 9000 };
+    lg_env_state recent = { .approved_sp_x10 = -300, .last_change_ms = 9000 };
     CHECK(lg_env_check_setpoint(&e, &recent, -310, 10000, why, sizeof why) == 0,
           "a second change 1 s after the last one is rejected (rate limit)");
     CHECK(lg_env_check_setpoint(&e, &recent, -310, 14000, why, sizeof why) == 1,
@@ -77,7 +77,7 @@ int main(void)
               b.confirm_above_x10 == -280 && b.confirm_timeout_ms == 120000u,
           "budget 3 per 1 h, confirm above -28.0 C, 120 s timeout parsed");
 
-    lg_env_state bs = { -300, 0, { 0 }, 0 };
+    lg_env_state bs = { .approved_sp_x10 = -300 };
     uint64_t t0 = 1000000;
     CHECK(lg_env_check_budget(&b, &bs, t0, why, sizeof why) == 1, "first remote change is within budget");
     lg_env_record_change(&b, &bs, t0);
