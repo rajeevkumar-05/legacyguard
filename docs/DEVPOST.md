@@ -6,7 +6,7 @@
 **Repository:** https://github.com/rajeevkumar-05/legacyguard
 **Video:** _(paste the public YouTube link)_
 **Codelab (Best Codelab/Tutorial):** https://github.com/rajeevkumar-05/legacyguard/blob/main/docs/CODELAB.md
-_(links point at `main`: merge `option-c` before submitting, or change `main` to `option-c`)_
+**Interactive companion (LegacyGuard Academy):** `docs/academy/index.html` _(paste its hosted link once it has one)_
 
 ---
 
@@ -44,7 +44,13 @@ LegacyGuard is a QNX 8.0 guardian that sits between an old controller and the ne
 - **Plugins without new risk:** extra features run as separate processes; the guard learns each caller's
   uid from the QNX kernel and grants read-only or request access.
 - **One guard, many devices:** a device profile describes the machine. The same binaries protect a plasma
-  freezer and a platelet incubator/agitator (20-24 °C, [UK Red Book 7.4.1](https://www.jpac.org.uk/guidelines/red-book/chapters/7/7-4/7-4-1/)).
+  freezer, a platelet incubator/agitator (20-24 °C, [UK Red Book 7.4.1](https://www.jpac.org.uk/guidelines/red-book/chapters/7/7-4/7-4-1/))
+  and a (fictional) water pump in bar: only the profile changes.
+- **A codelab that teaches the method, not just the app:** 8 levels from "can this old device be saved
+  in software?" through QNX message passing (readers write their own server and client) to security
+  policies; checks with hidden answers in every level; and a final challenge, a greenhouse controller
+  protected from its spec sheet alone, that a script tests on QNX. An interactive companion page adds
+  quizzes, progress badges and browser labs, each clearly marked as a simulation.
 - **Fail-safe and audited:** the guard is never in the cooling loop; if it stops, the device keeps
   cooling and remote changes are refused. Every decision is logged.
 
@@ -87,7 +93,9 @@ full regression (37 checks) passes on the target.
 - A working, non-trivial system on real QNX 8.0, with a security policy, tested end to end.
 - Protection that does not depend on trusting credentials: physics first, then budget and on-site
   confirmation.
-- One guard for different devices, by profile.
+- One guard for different devices, by profile: temperature, pressure or flow.
+- A codelab whose every command and output we ran on QNX 8.0, ending in a challenge with an automatic
+  checker and no published solution.
 
 ## What we learned
 

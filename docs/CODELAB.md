@@ -1,7 +1,14 @@
-# Codelab: Build a physics-aware safety guard for legacy devices on QNX 8.0
+# Codelab: Give old devices a second life: a physics-aware safety guard on QNX 8.0
 
-**What you'll build:** a small QNX 8.0 system that stands between an old, unpatchable freezer
-controller and the network. The network can only *request* changes; a guard process checks each one
+Many embedded devices still do their job well, but their software is no longer updated, they speak old
+protocols with no login, and they were never meant to be on a network. Replacing them is expensive and
+creates electronic waste. This codelab teaches you to **keep such a device in service safely** by
+putting a small QNX system in front of it. A blood-plasma freezer is the worked example; the same
+binaries then protect a platelet incubator and a water pump, and the final challenge is a greenhouse
+irrigation controller you protect on your own.
+
+**What you'll build:** a small QNX 8.0 system that stands between an old, unpatchable controller and
+the network. The network can only *request* changes; a guard process checks each one
 against physical limits before it reaches the device, watches the device on a real-time thread, and
 undoes tampering. Then you harden it with QNX's own security features.
 
@@ -31,10 +38,28 @@ undoes tampering. Then you harden it with QNX's own security features.
 - **Fast path, about 30 min after all of step 2:** steps 3 (hello), 4 (message passing from scratch),
   15 (run and attack LegacyGuard). You will have written and run your own QNX server and client, and
   seen the guard work. Ignore the references to later steps.
-- **Full path, about 3 h:** every step, including the security policy.
+- **Full path, about 3-4 h:** every level, the exercises and the final challenge.
+
+### The learning path
+
+The 18 steps are grouped into **8 levels and a final challenge**. Each level starts with its goal and
+ends with a short **check**: questions with hidden answers. Try them before you look. *(Times are our
+estimates.)*
+
+| Level | You learn | You build or prove | Steps | Time |
+|---|---|---|---|---|
+| [0](#level-0--why-old-devices-need-a-guard) | Why old devices fail unsafely; which ones software can save | Judge a device with the revival checklist | 1 | 10 min |
+| [1](#level-1--your-qnx-workbench) | The QNX 8.0 toolchain and a QEMU target | A QNX VM, your first `qcc` program on it | 2-3 | 60-100 min |
+| [2](#level-2--processes-that-talk) | QNX message passing | Your own server and client, then make the server refuse bad requests | 4 | 30 min |
+| [3](#level-3--a-guard-in-front-of-the-device) | Device links, servers, kernel-reported caller identity | A device only the guard can touch | 5-7 | 40 min |
+| [4](#level-4--physics-and-time) | Safety envelopes, real-time polling | A guard that rejects 110 °C and undoes tampering | 8-9 | 35 min |
+| [5](#level-5--contain-the-damage) | Least privilege, abilities, plugins | Your own plugin; a hacked or crashing process that can't hurt the device | 10-11 | 35 min + exercise |
+| [6](#level-6--any-device-any-attacker) | Stolen logins; describing any device as a profile | A pump in bar, then your own profile, same binaries | 12-13 | 45 min + exercise |
+| [7](#level-7--let-the-os-enforce-it) | QNX security policies | A policy that refuses what the design forbids | 14-15 | 45 min |
+| [★](#16-final-challenge-revive-a-greenhouse-controller) | Everything together | A device from its spec sheet, checked automatically on QNX | 16 | 45-60 min |
 
 Every command and output below was run on QNX SDP 8.0.5 and a QNX 8.0 QEMU target on Dec 12-13, 2026.
-If something goes wrong, see [step 17: Troubleshooting](#17-troubleshooting).
+If something goes wrong, see [step 18: Troubleshooting](#18-troubleshooting).
 
 **Get the code.** Everything this codelab refers to is in one public repository:
 <https://github.com/rajeevkumar-05/legacyguard> (MIT licence). You will clone it in step 2. File names
@@ -55,6 +80,12 @@ remote changes are allowed per run (steps 8 and 12 explain why): if you see "too
 up" while exploring, restart LegacyGuard (`# QNX target`: `sh /data/legacyguard/scripts/run-qnx.sh`).
 
 ---
+
+## Level 0 · Why old devices need a guard
+
+> **Goal:** understand why a working device becomes dangerous on a network, and judge whether software can save it.  
+> **Steps:** 1 · about 10 min  
+> **Done when:** you can say what the guard must know that a firewall doesn't, and you have run one device through the revival checklist.
 
 ## 1. Why this exists (5 min)
 
@@ -85,8 +116,63 @@ a crash or compromise stays contained; **message passing** is the OS's native wa
 talk, and the kernel tells the server who the sender is; and **real-time priorities** let the safety
 checks run on time no matter what the network side is doing.
 
-**Check your understanding:** why would a firewall not have stopped the November attack? *(It came from
-a tool the freezer was supposed to trust. Only something that knows the safe range could refuse it.)*
+### Can this device be revived in software?
+
+LegacyGuard's approach fits some old devices and not others. Before you start a project like this,
+answer five questions *(our checklist, from building this; it is guidance, not a standard)*:
+
+1. **Can you reach it?** Does it have an interface you can connect a small computer to: serial
+   (RS-232/RS-485), Modbus, CAN, Ethernet? If its only control path is a vendor cloud service, a
+   software guard cannot sit in front of it.
+2. **Can you understand it?** Is the protocol documented, or can you observe it (which register is
+   the setpoint)? LegacyGuard speaks Modbus RTU; other protocols need their own adapter code.
+3. **Can you describe "safe"?** Can safe operation be written as limits on a few values: a range, a
+   maximum change, what must keep running? If safety needs a full model of the process, this guard is
+   too simple.
+4. **Can you make it the only path?** Can every remote command be forced through the guard (cabling,
+   network layout)? A guard that can be bypassed only *detects* (step 9); it cannot *prevent*.
+5. **Does it stay safe without you?** Does the device keep doing its job on its own if the guard
+   stops? Ours does (the freezer keeps its own thermostat, step 9). A guard must never become the
+   thing the device depends on.
+
+Five "yes": a software guard like this one fits. A "no" to 1 or 4 usually means extra hardware (a
+gateway on the only cable). A "no" to 3 or 5 means this approach is not enough on its own.
+
+### Level 0 check
+
+Try to answer before you open each answer.
+
+**Why would a firewall not have stopped the November attack?**
+
+<details><summary>Answer</summary>
+
+It came from a tool the freezers were supposed to trust, so a firewall would let it through. Only something that knows the device's safe range could refuse a 110 °C setpoint.
+
+</details>
+
+**Name one thing the guard knows that the remote-monitoring software did not.**
+
+<details><summary>Answer</summary>
+
+What the device is *for*: its safe physical range (plasma at -25 °C or colder), how fast a value may change, and which part must never be switched off.
+
+</details>
+
+**A 15-year-old controller is managed only through its maker's cloud service; it has no local port. Which checklist question fails, and what would you need?**
+
+<details><summary>Answer</summary>
+
+Question 1 (and so 4): there is no path you can put a guard on. You would need the maker's help, or hardware that gives you a local interface. A software guard alone cannot protect it.
+
+</details>
+
+---
+
+## Level 1 · Your QNX workbench
+
+> **Goal:** install the QNX 8.0 tools, start a QNX 8.0 virtual machine, and run your own program on it.  
+> **Steps:** 2-3 · 60-100 min, mostly downloads  
+> **Done when:** `ssh root@<target-ip> /data/hello` prints "Hello from QNX", and the dashboard opens at localhost:8080.
 
 ## 2. Set up QNX SDP 8.0 and a QEMU target (45-90 min, mostly downloads)
 
@@ -161,7 +247,7 @@ What these do: `mkqnximage` builds a QNX 8.0 disk image for QEMU; `check-net` le
 the virtual network that libvirt creates inside Ubuntu; `--run=-h` boots it *headless* (no window: its
 console goes to `output/qemu.out`). `virbr0`'s DHCP server (`dnsmasq`) gives the VM an address and logs
 it in `virbr0.status`. **Write that address down: every `<target-ip>` below means it.** If `qemu.out` is
-still empty, wait and repeat; if no address is printed, see step 17 (dnsmasq).
+still empty, wait and repeat; if no address is printed, see step 18 (dnsmasq).
 
 **2.7 Deploy LegacyGuard and open the dashboard.**
 
@@ -213,6 +299,42 @@ ssh root@<target-ip> /data/hello
 
 **Check your work:** the last command prints `Hello from QNX 8.0.0 on x86pc`, and `file hello` on your
 PC shows `interpreter /usr/lib/ldqnx-64.so.2` (a QNX binary, not a Linux one).
+
+### Level 1 check
+
+Try to answer before you open each answer.
+
+**Why build with `qcc -Vgcc_ntox86_64` and not with Ubuntu's `gcc`?**
+
+<details><summary>Answer</summary>
+
+`qcc` is QNX's compiler driver; `-V` picks the compiler and target, here GCC for QNX on x86-64. Ubuntu's `gcc` builds Linux programs, which QNX cannot run.
+
+</details>
+
+**You rebuilt the QNX image and `ssh` now fails. Name two things that changed.**
+
+<details><summary>Answer</summary>
+
+The VM got a new IP address (read it from `virbr0.status`) and a new SSH host key (`ssh-keygen -R <target-ip>`). Also, `/data` is empty again: deploy again.
+
+</details>
+
+**Why does QEMU need `check-net` and `virbr0`?**
+
+<details><summary>Answer</summary>
+
+QEMU joins `virbr0`, the virtual network that libvirt creates inside Ubuntu; `check-net` sets up the helper that lets it join. `virbr0`'s DHCP server gives the VM its address.
+
+</details>
+
+---
+
+## Level 2 · Processes that talk
+
+> **Goal:** write a QNX server and client yourself, and see the kernel tell the server who is calling.  
+> **Steps:** 4 · about 30 min  
+> **Done when:** your client's totals go 5, 8, 18, the server reports uid 1001 for `user1`, and your changed server refuses an amount above 100.
 
 ## 4. QNX message passing from scratch (20 min)
 
@@ -300,8 +422,86 @@ Three things to notice:
 3. **`_IO_CONNECT` and pulses** are QNX's own messages arriving on your channel: `name_open()` sends a
    connect message, and a disconnect arrives as a pulse. A server must handle them.
 
+**Your turn (10 min): make the server refuse bad requests.** This is the guard's whole idea in
+miniature. Change `mp_server.c` so that an amount above 100 is refused instead of added. A server
+refuses with `MsgError(rcvid, error)` instead of `MsgReply()`: the client's `MsgSend()` then returns
+-1 and `errno` is the error you chose
+([`MsgError()` in the QNX docs](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/msgerror.html)).
+
+<details><summary>Hint</summary>
+
+Add the check after the `msg.type != MSG_ADD` test and before `total += ...`. Use `EINVAL` ("invalid
+argument"). Don't forget `continue`, or the server will also add it.
+
+</details>
+
+Rebuild, copy and restart the server (`slay mp_server`, then `/data/mp_server &`), then:
+
+```bash
+# QNX target
+/data/mp_client 500      # MsgSend: Invalid argument
+/data/mp_client 7        # client: total is now 7 (...)
+```
+
+*(Tested on QNX 8.0, plain image, Dec 13, after restarting the server: exactly these two lines. The
+"going further" variant below printed `MsgSend: Operation not permitted` for root and worked for
+`user1`.)*
+
+<details><summary>One solution</summary>
+
+```c
+if (msg.add.amount > 100) {       /* refuse: the client's MsgSend() returns -1, errno = EINVAL */
+    MsgError(rcvid, EINVAL);
+    continue;
+}
+```
+
+**Going further:** refuse every caller except uid 1001 with `EPERM`, using the `uid` you already get
+from `ConnectClientInfo()`. Then `/data/mp_client 5` as root prints `MsgSend: Operation not
+permitted`, and `su user1 -c "/data/mp_client 5"` works. That is exactly how the guard decides who may
+do what (step 7).
+
+</details>
+
 Stop the server with `slay mp_server`, then `exit` back to Ubuntu. Keep this example in mind: in
 step 14 the same program is *refused* by a QNX security policy.
+
+### Level 2 check
+
+Try to answer before you open each answer.
+
+**The server takes 2 seconds to handle a message. What is the client doing meanwhile?**
+
+<details><summary>Answer</summary>
+
+It is blocked inside `MsgSend()` (QNX calls this REPLY-blocked) until the server replies; then `MsgSend()` returns with the reply. No polling, no queue to check ([`MsgSend()` in the QNX docs](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/msgsend.html)).
+
+</details>
+
+**A malicious client puts `uid = 0` inside its message. Does the server believe it?**
+
+<details><summary>Answer</summary>
+
+Our server never reads a uid from the message. It asks the kernel with `ConnectClientInfo()`, which reports the sender's real credentials. A client cannot change what the kernel says about it.
+
+</details>
+
+**`MsgReceive()` returned 0. What arrived?**
+
+<details><summary>Answer</summary>
+
+A pulse: a small one-way message, e.g. the kernel telling the server that a client disconnected. There is no client to reply to.
+
+</details>
+
+
+---
+
+## Level 3 · A guard in front of the device
+
+> **Goal:** make the guard the only process that can touch the device, and the only door to it.  
+> **Steps:** 5-7 · about 40 min  
+> **Done when:** `/tmp/lg/serial0` is `crw-------` owned by user1, `legacyguard` is in `/dev/name/local/`, and the dashboard lists every caller with its access level.
 
 ## 5. The device we protect (10 min)
 
@@ -366,6 +566,42 @@ data back. A malformed line stops the guard from starting: a typo must never gra
 **Check your work:** the dashboard's "Plugins & access" card lists each caller with its uid and access
 level. The guard itself (uid 1001) is not a caller, so it is not listed.
 
+### Level 3 check
+
+Try to answer before you open each answer.
+
+**On a plain image (no security policy), what stops the agent (uid 1002) from opening the serial link itself?**
+
+<details><summary>Answer</summary>
+
+Ordinary file permissions: the link is mode 0600 and owned by uid 1001 (the guard). The agent gets `Permission denied` (step 10, attack 3).
+
+</details>
+
+**A new program running as uid 1007 sends the guard a status request. What does it get back?**
+
+<details><summary>Answer</summary>
+
+A refusal and no data: 1007 is not in `config/access.conf`. Only listed uids get answers, and only what their access level allows.
+
+</details>
+
+**Why does a malformed line in `access.conf` stop the guard from starting, instead of being skipped?**
+
+<details><summary>Answer</summary>
+
+A skipped line could silently change who may do what. Refusing to start makes the mistake visible: a typo must never grant access.
+
+</details>
+
+---
+
+## Level 4 · Physics and time
+
+> **Goal:** teach the guard what is physically safe for the device, and let it watch the device on a real-time schedule.  
+> **Steps:** 8-9 · about 35 min  
+> **Done when:** attack 1 shows REJECTED, attack 4 raises "tamper restores", and `pidin` shows the guard's poll thread at priority 30 FIFO.
+
 ## 8. The safety envelope (15 min)
 
 This is the "physics-aware" part. [`config/plasma.conf`](../config/plasma.conf):
@@ -419,6 +655,42 @@ runs (a VM is not a hard real-time platform).
 
 ![Back door used, guard restores](evidence/13-maintenance-bypass-detected-restored.jpg)
 
+### Level 4 check
+
+Try to answer before you open each answer.
+
+**Plasma profile, the approved setpoint is -32 °C. A remote request asks for -26 °C. What happens, and why?**
+
+<details><summary>Answer</summary>
+
+REJECTED: -26 °C is inside the safe range, but it is a 6 °C change and the profile allows at most 5 °C per command (`max_step_c = 5`).
+
+</details>
+
+**Someone changes the setpoint to -29 °C on the device itself (through the maintenance port). Restored or adopted?**
+
+<details><summary>Answer</summary>
+
+Adopted (an audit `LOCAL` line): -29 °C is inside the envelope and outside the on-site confirmation zone. -26 °C would be restored (step 12), and 110 °C is always restored.
+
+</details>
+
+**Why does the poll thread sleep until an *absolute* time, not for 250 ms each time?**
+
+<details><summary>Answer</summary>
+
+Sleeping "250 ms" after each poll adds the poll's own run time every round, so the schedule drifts. Absolute deadlines keep it at exactly one poll per period, and the guard can measure how late it woke up.
+
+</details>
+
+---
+
+## Level 5 · Contain the damage
+
+> **Goal:** assume parts of the system *will* be hacked or crash, and make sure the device stays safe anyway.  
+> **Steps:** 10-11 · about 35 min, plus your own plugin  
+> **Done when:** attacks 3 and 5 show BLOCKED BY QNX, a crashing plugin leaves the guard running, and your own plugin writes `my-export.csv`.
+
 ## 10. Least privilege: drop everything, keep nothing (15 min)
 
 Every LegacyGuard process opens what it needs as root, then gives it all up. From
@@ -461,7 +733,7 @@ drops its privileges, then loops:
 ```c
 call(LG_REQ_STATUS, 0, &rep);             /* read-only: status is all it may ask for */
 if (rep.status.alarm_state != last) {
-    fprintf(f, "%s NOTIFY freezer %s at %s C\n", ...);
+    fprintf(f, "%s NOTIFY %s %s at %s %s\n", ...);   /* device name, state, value, unit */
 }
 ```
 
@@ -500,6 +772,42 @@ give yours different names to avoid clashing with it:
 
 **Check your work:** `/tmp/lg/my-export.csv` grows every 10 s, and the dashboard's plugins card lists
 `my-csv`, read-only.
+
+### Level 5 check
+
+Try to answer before you open each answer.
+
+**The hacked agent calls `socket()` to reach the internet. What does QNX answer, and why?**
+
+<details><summary>Answer</summary>
+
+`Operation not permitted`: the agent denied and locked all its abilities after start-up (`procmgr_ability`), so it can no longer open new network sockets.
+
+</details>
+
+**The alarm plugin is hacked and asks the guard for 110 °C. What happens?**
+
+<details><summary>Answer</summary>
+
+DENIED by the guard: uid 1003 has read-only access in `access.conf`. And even a plugin with `request` access would still be checked against the envelope.
+
+</details>
+
+**A plugin crashes with a memory fault. What happens to the guard and the device?**
+
+<details><summary>Answer</summary>
+
+Nothing: the plugin is a separate process, so QNX ends only that process (exit code 139). The guard keeps polling and the device keeps working.
+
+</details>
+
+---
+
+## Level 6 · Any device, any attacker
+
+> **Goal:** resist someone with a real login, and protect a device that is not a fridge, with the same binaries.  
+> **Steps:** 12-13 · about 45 min, plus your own profile  
+> **Done when:** attack 6 is PENDING until you confirm it on site, the pump dashboard shows bar, and your red-cell profile passes its checks.
 
 ## 12. When the attacker has a valid login (20 min)
 
@@ -585,6 +893,36 @@ sh /data/legacyguard/scripts/run-qnx.sh            # back to the plasma freezer
 
 ![Same binaries, platelet profile](evidence/18-platelet-profile-same-binaries.jpg)
 
+### Not a fridge at all: a water pump in bar
+
+Temperature is just one kind of value. [`config/pump.conf`](../config/pump.conf) describes a
+*fictional* water booster pump: the value is **line pressure in bar**, the part that must keep running is
+the **pump**, and its numbers are illustrative (a real site takes them from its pipe ratings). Profiles
+can use generic keys and name their unit:
+
+```
+unit           = bar
+setpoint_min   = 3          # the same as setpoint_min_c, without the "degrees" in the name
+setpoint_max   = 5
+max_step       = 0.5
+alarm_high     = 6          # too high can burst old pipes
+alarm_low      = 2          # too low: the buildings it feeds lose water
+confirm_above  = 4.2
+# sim: --kind pump --setpoint 4 --reg-base 4
+```
+
+```bash
+# QNX target
+CONF=/data/legacyguard/config/pump.conf sh /data/legacyguard/scripts/run-qnx.sh
+```
+
+**Check your work:** the dashboard says "Water booster pump", "Set setpoint (bar)", "Pump ON". Attack 1
+answers `setpoint 110.0 bar is outside the safe range [3.0, 5.0] bar`, attack 2 "switching the pump off
+remotely is not allowed", attack 6 asks for 4.5 bar and is held (PENDING). The guard, agent, panel and
+plugins did not change: only the profile did.
+
+![The same binaries protecting a water pump, in bar](evidence/19-pump-dashboard.jpg)
+
 **Your turn:** write `config/my-redcell.conf` for a red-cell refrigerator (a reference solution,
 [`config/redcell-fridge.conf`](../config/redcell-fridge.conf), is already in the repository, tested on
 QNX 8.0 on Dec 13: try not to peek). Red cells are kept at a core temperature of 4 ±2 °C
@@ -611,6 +949,50 @@ curl -s -X POST "http://127.0.0.1:5020/maint/setpoint?c=10"; sleep 1; grep TAMPE
 
 **Check your work:** on the dashboard, 8 °C and 1 °C are rejected (operator panel), a 1.5 °C jump is
 rejected (step), 4.5 °C is accepted, and the `curl` back-door change to 10 °C is restored.
+
+### Level 6 check
+
+Try to answer before you open each answer.
+
+**Plasma profile. A stolen login asks for -27.5 °C, a valid value. What happens?**
+
+<details><summary>Answer</summary>
+
+PENDING: -27.5 °C is warmer than -28 °C, the on-site confirmation threshold, so the guard holds it until someone at the freezer confirms it with the panel, or it expires after 2 minutes.
+
+</details>
+
+**While -27.5 °C is held, the same login asks for -27 °C. What happens?**
+
+<details><summary>Answer</summary>
+
+REJECTED: only one change can be held at a time, so a waiting change cannot be swapped after the person on site has looked at it.
+
+</details>
+
+**Pump profile, line pressure 4.0 bar. A remote request asks for 4.5 bar. What happens?**
+
+<details><summary>Answer</summary>
+
+PENDING: the step (0.5 bar) is allowed and 4.5 is inside 3-5 bar, but it is above `confirm_above = 4.2`.
+
+</details>
+
+**What did you have to change in the guard's C code to protect the pump instead of the freezer?**
+
+<details><summary>Answer</summary>
+
+Nothing. Only the profile: names, unit, register map, limits. That is what makes the approach reusable.
+
+</details>
+
+---
+
+## Level 7 · Let the OS enforce it
+
+> **Goal:** move the design's rules from your code into the operating system, then run every attack against it.  
+> **Steps:** 14-15 · about 45 min  
+> **Done when:** `pidin -f an_` shows each process with its type, `mp_server` is refused, and `attack-demo.sh` gives the verdicts in step 15.
 
 ## 14. Security policy: let the OS enforce the architecture (30 min)
 
@@ -725,18 +1107,135 @@ acceptance tests is in the [README](../README.md#acceptance-tests-check-these-yo
 
 ![The same attack with no guard](evidence/15-unprotected-same-attack-warms.jpg)
 
-## 16. What you built, and its limits
+### Level 7 check
+
+Try to answer before you open each answer.
+
+**`secpolgenerate` recorded that the agent connected to `devc_pty_t`. Should that rule stay in the policy?**
+
+<details><summary>Answer</summary>
+
+No. That is our attack demo (the hacked agent opening the device link). The generator records what happened, good or bad; reviewing it is the step that matters.
+
+</details>
+
+**Why is step 4's `mp_server` refused on the secure image?**
+
+<details><summary>Answer</summary>
+
+The policy has no `allow_attach` rule letting that program register a name, so `name_attach()` fails. On a secured system only the processes and names you designed for exist.
+
+</details>
+
+**What does `nonroot` mean in a policy rule?**
+
+<details><summary>Answer</summary>
+
+The ability is kept even after the process stops being root. Without `nonroot`, the process has it only while it is still root, which is how the agent can open its listening socket at start-up but no new ones later.
+
+</details>
+
+---
+
+## 16. Final challenge: revive a greenhouse controller
+
+> **Goal:** protect a device you have never seen, from its spec sheet alone, with no solution to copy.
+> **Time:** 45-60 min *(estimate)*
+> **Done when:** `check-challenge.sh` prints `16 passed, 0 failed`, and you can answer the design questions.
+
+A grower runs a 2009 greenhouse irrigation controller *(fictional)*. It still waters well, but its
+maker stopped updating it, and the grower now wants to check it from their phone. You have the
+notes below. Write the profile; no C code is needed.
+
+**What you know about the device**
+
+| | |
+|---|---|
+| Interface | Modbus RTU over serial, no authentication (like our simulator) |
+| Registers | 8: flow setpoint, L/min × 10, read-write · 9: pump enable, 0/1, read-write · 10: measured flow, L/min × 10, read-only · 11: pump running, 0/1, read-only |
+| Normal flow | 12 L/min |
+
+**What the grower needs**
+
+- Flow setpoint between **8 and 15 L/min**; never more than **2 L/min** change in one command; at least
+  **5 s** between changes.
+- **Alarm** below **5 L/min** (roots dry out) and above **18 L/min** (flooding, stress on old pipes);
+  **warning** at 6 and 17 L/min.
+- The pump must **never** be switched off remotely.
+- Anything above **13 L/min** must be confirmed by someone in the greenhouse.
+- At most **4** remote changes in **12 hours**.
+- Poll the device every 250 ms; a 2 s alarm delay is fine.
+
+**Your tasks**
+
+1. Write `config/greenhouse.conf`. Start from [`config/pump.conf`](../config/pump.conf).
+2. Give it the right `# sim:` line, so `run-qnx.sh` starts a simulated device that matches the spec. The
+   simulator options you need: `--kind pump` (the value follows the setpoint while the pump runs),
+   `--unit L/min`, `--setpoint 12`, `--reg-base 8`.
+3. Deploy (`# Ubuntu (WSL)`: `TARGET=root@<target-ip> ./scripts/deploy.sh`), then let the checker test
+   it on QNX:
+
+```bash
+# QNX target
+sh /data/legacyguard/scripts/check-challenge.sh /data/legacyguard/config/greenhouse.conf
+```
+
+The checker restarts LegacyGuard with your profile and sends it real requests, the way an attacker
+would: out-of-range values, a too-big step, "pump off", a held change confirmed on the panel, a back-door
+write to the device, and one change too many. It takes about 40 s and prints `PASS` or `FAIL` per
+requirement. If the guard refuses to start, it tells you which line of your file is wrong.
+
+<details><summary>Hint 1: key names</summary>
+
+Every key you need is in `pump.conf`. The window is in seconds: 12 hours is 43200.
+
+</details>
+
+<details><summary>Hint 2: registers</summary>
+
+`reg_setpoint`, `reg_actuator`, `reg_measure`, `reg_running` take the register numbers from the table;
+`--reg-base` in the `# sim:` line is the first of the four.
+
+</details>
+
+<details><summary>Hint 3: a FAIL cascades</summary>
+
+The checks run in order and each one changes the device's state. Fix the *first* FAIL, deploy, and run
+again.
+
+</details>
+
+**Design questions** (write your answers down; there is no checker for these):
+
+1. The confirmation zone covers only the *top* of the range. Would you also hold changes near the
+   bottom (8 L/min)? What would it cost the grower?
+2. The guard trusts the controller's own flow reading. What could go wrong if the flow sensor fails,
+   and what would you add?
+3. Which of the five revival-checklist questions (Level 0) is hardest to answer "yes" for a real
+   greenhouse, and why?
+
+We solved the challenge ourselves on QNX 8.0 on Dec 13 to check it can be done: the checker printed
+`16 passed, 0 failed` for our profile, and it failed a profile with a wrong step and threshold (9
+failures) and one with a misspelled key (the guard refused to start). Our profile is deliberately not
+in the repository.
+
+---
+
+## 17. What you built, and its limits
 
 You built a guard that only lets physically sensible commands through, watches the device on a
 real-time thread, restores tampering, isolates the network side and plugins in their own processes,
 identifies every caller through the kernel, resists stolen logins, protects different devices by
-profile, and is backed by a QNX security policy. Along the way you wrote your own QNX server and client.
+profile (temperature, pressure or flow), and is backed by a QNX security policy. Along the way you wrote
+your own QNX server and client, and protected a device from its spec sheet alone.
 
 Honest limits: the device is simulated; timing under QEMU is indicative only; the cable between guard
 and device must be physically protected in a real deployment
 ([Menth et al., ARES 2026](https://atlas.cs.uni-tuebingen.de/~menth/papers/Menth26i.pdf)); the guard
-trusts the device's own temperature reading; the base-system rules in the policy are the generated ones,
-not reviewed; this is a prototype, not a certified medical device.
+trusts the device's own reading; LegacyGuard speaks only Modbus RTU and protects devices with one
+controlled value (other protocols, or devices with several coupled values, need more code); the pump and
+greenhouse devices are fictional; the base-system rules in the policy are the generated ones, not
+reviewed; this is a prototype, not a certified medical device.
 
 **Further reading:** QNX [abilities](https://qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/abilities.html),
 [security policies](https://qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/security_policies.html),
@@ -744,7 +1243,7 @@ not reviewed; this is a prototype, not a certified medical device.
 and the complete-mediation principle behind the design
 ([Saltzer & Schroeder, 1975](https://web.mit.edu/saltzer/www/publications/protection/index.html)).
 
-## 17. Troubleshooting
+## 18. Troubleshooting
 
 Every entry below is a problem we actually hit while building this, with the fix that worked.
 
@@ -763,4 +1262,6 @@ Every entry below is a problem we actually hit while building this, with the fix
 | Security-policy image: a process prints "cannot create /tmp/lg: Operation not permitted" | Its type has no `channel_connect:devb_t` (the disk) | Add it to the type's rule, rebuild the image |
 | Security-policy image: `name_attach: Invalid argument` | No `allow_attach` rule for that type and name | Expected for unknown programs; add a rule only for programs that should serve a name |
 | An SSH command that starts LegacyGuard never returns | A background command still holds the session's output | Redirect it: `cmd > log 2>&1 < /dev/null &` |
+| Security-policy image: `pidin` does not list `lg_plugin_csv`, but `/tmp/lg/export.csv` keeps growing | Observed on Dec 13; we have not confirmed the cause | It is running: `slay -p lg_plugin_csv` prints its pid, and the dashboard's plugins card counts its calls |
+| `check-challenge.sh`: many FAILs after the first one | Each check changes the device's state, so one wrong value cascades | Fix the first FAIL, deploy, run again |
 | `localhost:8080` does not open in Windows | The SSH tunnel is not running | `~/legacyguard/scripts/wsl-up.sh` (it starts the VM, LegacyGuard and the tunnel; after an image rebuild, deploy first) |

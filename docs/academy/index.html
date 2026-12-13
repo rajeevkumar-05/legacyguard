@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LegacyGuard Academy</title>
+<meta name="description" content="An interactive, level-based companion to the LegacyGuard codelab: learn to keep old embedded devices in service safely with QNX 8.0. Quizzes, browser labs and a final challenge checked on QNX.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Mono:wght@400;500&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#f4f9fd,#07131f);--panel:light-dark(#ffffff,#0e2133);--panel2:light-dark(#eef5fb,#0a1a2a);
+  --ink:light-dark(#0b1a2a,#e8f1f8);--muted:light-dark(#4b5f73,#9fb3c6);--line:light-dark(#d3e2ee,#1f3a52);
+  --ice:#1c6fd1;--ice2:light-dark(#dcecfb,#123456);--deep:#0a2c52;--hot:light-dark(#c9341f,#ff8a76);--hot2:light-dark(#fde4df,#3a1410);
+  --ok:light-dark(#137a43,#5fd39a);--ok2:light-dark(#dcf5e8,#0f2e20);--warn:light-dark(#8a5a00,#ffd27a);--warn2:light-dark(#fff1d0,#33270a);
+  --safe:light-dark(#1c6fd1,#5aa9ff)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.1;margin:0 0 .5em}
+h1{font-size:clamp(30px,5vw,50px);font-weight:800}
+h2{font-size:clamp(24px,3vw,32px);font-weight:800}
+h3{font-size:18px;font-weight:700;margin-top:.2em}
+p{margin:0 0 .9em;max-width:72ch}
+a{color:var(--safe)}
+code,pre,.mono{font-family:"Red Hat Mono",ui-monospace,monospace;font-size:.92em}
+pre{background:light-dark(#0b1a2a,#04101b);color:#dbe9f6;padding:12px 14px;border-radius:10px;overflow-x:auto;margin:.4em 0 1em;line-height:1.5}
+pre .c{color:#8fb3d3}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+.hero{background:var(--deep);color:#eaf4ff}
+.hero p{color:#c4daf0}
+.hero .lede{font-size:clamp(17px,1.6vw,20px);max-width:62ch}
+.legend{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 4px}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;letter-spacing:.02em;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.tag.sim{background:#ffd27a22;color:#ffd27a;border:1px solid #ffd27a66}
+.tag.qnx{background:#7cc0ff22;color:#9fd0ff;border:1px solid #7cc0ff66}
+main .tag.sim{background:var(--warn2);color:var(--warn);border-color:transparent}
+main .tag.qnx{background:var(--ice2);color:var(--safe);border-color:transparent}
+.progress{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:18px}
+.bar{flex:1 1 260px;height:12px;background:#ffffff1c;border-radius:99px;overflow:hidden;max-width:520px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#5aa9ff,#7cf0c0);width:0;transition:width .4s}
+.hero button.reset{font:inherit;font-size:14px;background:none;border:1px solid #ffffff44;color:#c4daf0;border-radius:8px;padding:6px 10px;cursor:pointer;min-height:36px}
+.map{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));margin-top:20px}
+.tile{font:inherit;text-align:left;cursor:pointer;background:#ffffff10;border:1px solid #ffffff2e;color:#eaf4ff;border-radius:14px;padding:12px 14px;min-height:96px;display:flex;flex-direction:column;gap:4px;position:relative}
+.tile:hover{background:#ffffff1a}
+.tile:focus-visible{outline:3px solid #7cc0ff;outline-offset:2px}
+.tile[aria-current=true]{background:#fff;color:var(--deep);border-color:#fff}
+.tile .n{font:800 13px "Red Hat Display",sans-serif;letter-spacing:.06em;text-transform:uppercase;opacity:.8}
+.tile .t{font-weight:700;line-height:1.25}
+.tile .s{font-size:13px;opacity:.85;margin-top:auto}
+.tile .medal{position:absolute;top:10px;right:12px;font-size:20px;line-height:1}
+.level{display:none}
+.level.on{display:block}
+.lhead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;margin-bottom:6px}
+.lhead .meta{color:var(--muted);font-size:15px}
+.goal{background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--ice);border-radius:12px;padding:12px 16px;margin:10px 0 22px}
+.goal p{margin:.2em 0}
+.phases{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:1000px){.phases{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.card h3{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.step{font:800 12px "Red Hat Display",sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.full{grid-column:1/-1}
+.q{border-top:1px solid var(--line);padding:12px 0 4px}
+.q:first-of-type{border-top:0;padding-top:4px}
+.q .qt{font-weight:700;margin-bottom:8px}
+.opts{display:grid;gap:6px}
+.opt{font:inherit;text-align:left;cursor:pointer;background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:9px 12px;min-height:44px}
+.opt:hover{border-color:var(--ice)}
+.opt:focus-visible{outline:3px solid var(--ice);outline-offset:1px}
+.opt.right{background:var(--ok2);border-color:var(--ok);font-weight:700}
+.opt.wrong{background:var(--hot2);border-color:var(--hot)}
+.why{font-size:15px;margin:8px 0 4px;padding:8px 12px;border-radius:8px;background:var(--panel2)}
+.why.good{border-left:4px solid var(--ok)}.why.bad{border-left:4px solid var(--hot)}
+.score{font-weight:700;margin-top:8px}
+.check{display:flex;gap:10px;align-items:flex-start;padding:8px 0;cursor:pointer}
+.check input{width:22px;height:22px;flex:none;margin-top:2px;accent-color:var(--ice)}
+.badge{display:flex;gap:12px;align-items:center;border-radius:12px;padding:12px 14px;margin-top:10px;background:var(--panel2);border:1px dashed var(--line)}
+.badge .medal{font-size:30px;line-height:1;filter:grayscale(1);opacity:.4}
+.badge.got{border-style:solid;border-color:var(--ok);background:var(--ok2)}
+.badge.got .medal{filter:none;opacity:1}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:14px;color:var(--muted);flex:1 1 130px}
+input[type=number],input[type=text],select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px;width:100%}
+textarea{font-family:"Red Hat Mono",monospace;font-size:14px;min-height:120px}
+button.b{font:inherit;cursor:pointer;background:var(--ice);color:#fff;border:0;border-radius:10px;padding:9px 14px;min-height:44px;font-weight:700}
+button.b.alt{background:var(--panel2);color:var(--ink);border:1px solid var(--line);font-weight:500}
+button.b:disabled{opacity:.45;cursor:not-allowed}
+button.b:focus-visible{outline:3px solid #7cc0ff;outline-offset:2px}
+.out{border-radius:12px;padding:12px 14px;margin-top:10px;background:var(--panel2);border:1px solid var(--line)}
+.out .v{font:800 20px "Red Hat Display",sans-serif}
+.out.good{border-color:var(--ok)}.out.good .v{color:var(--ok)}
+.out.bad{border-color:var(--hot)}.out.bad .v{color:var(--hot)}
+.out.warn{border-color:var(--warn)}.out.warn .v{color:var(--warn)}
+.out p{margin:.3em 0 0}
+.small{font-size:14px;color:var(--muted)}
+.grid2{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
+table{border-collapse:collapse;width:100%;font-size:15px}
+td,th{border-bottom:1px solid var(--line);padding:7px 6px;text-align:left;vertical-align:top}
+.mp{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin:10px 0}
+.proc{border:2px solid var(--line);border-radius:12px;padding:10px;text-align:center;background:var(--panel2)}
+.proc .st{font:700 15px "Red Hat Mono",monospace;margin-top:4px}
+.proc.blk{border-color:var(--warn)}.proc.run{border-color:var(--ok)}
+.arrow{font:700 14px "Red Hat Mono",monospace;color:var(--muted);text-align:center;min-width:90px}
+.log{font:13.5px/1.5 "Red Hat Mono",monospace;background:var(--panel2);border-radius:8px;padding:8px 10px;max-height:180px;overflow:auto;margin-top:8px;white-space:pre-wrap}
+.yn{display:flex;gap:6px}
+.yn button{font:inherit;min-height:40px;min-width:56px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer}
+.yn button[aria-pressed=true]{background:var(--ice);color:#fff;border-color:var(--ice);font-weight:700}
+.rule{font:14px "Red Hat Mono",monospace;background:var(--panel2);border-radius:8px;padding:8px 10px}
+footer{color:var(--muted);font-size:14px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band hero">
+ <div class="wrap">
+  <h1>LegacyGuard Academy</h1>
+  <p class="lede">Give old embedded devices a second life, safely, with QNX 8.0. Eight levels and a final challenge: learn a concept, test yourself, try it in a browser lab, then build it for real on QNX.</p>
+  <div class="legend">
+   <span class="tag sim">SIMULATION</span><span style="color:#c4daf0;font-size:14px">runs in this page, to help you think. It is a teaching model, not QNX.</span>
+  </div>
+  <div class="legend">
+   <span class="tag qnx">ON QNX</span><span style="color:#c4daf0;font-size:14px">a real exercise from the <a style="color:#9fd0ff" href="https://github.com/rajeevkumar-05/legacyguard/blob/main/docs/CODELAB.md">codelab</a>, with outputs we recorded on QNX 8.0.</span>
+  </div>
+  <div class="progress">
+   <div class="bar" role="progressbar" aria-label="Badges earned" aria-valuemin="0" aria-valuemax="9" aria-valuenow="0"><i id="barFill"></i></div>
+   <span id="progText">0 of 9 badges</span>
+   <button class="reset" id="resetBtn" type="button">Reset my progress</button>
+  </div>
+  <nav class="map" id="map" aria-label="Levels"></nav>
+ </div>
+</header>
+
+<main class="band">
+ <div class="wrap" id="levels"></div>
+</main>
+
+<footer class="band">
+ <div class="wrap">
+  <p>Part of <a href="https://github.com/rajeevkumar-05/legacyguard">LegacyGuard</a> (MIT licence). Your progress is kept only in this browser (localStorage); nothing is sent anywhere. The labs re-implement small pieces of LegacyGuard's logic in JavaScript for teaching; the code that protects the device is the C code in the repository, running on QNX.</p>
+ </div>
+</footer>
+
+<script>
+const REPO = 'https://github.com/rajeevkumar-05/legacyguard/blob/main/';
+const CL = REPO + 'docs/CODELAB.md';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ------------------------------------------------------------------ levels */
+const LEVELS = [
+{ id:'l0', n:'Level 0', title:'Why old devices need a guard', medal:'🧭', badge:'Assessor', time:'10 min', steps:'1',
+  anchor:'#level-0--why-old-devices-need-a-guard',
+  goal:'Understand why a working device becomes dangerous on a network, and judge whether software can save it.',
+  learn:`<p>In November 2026, attackers set blood-plasma freezers from -30 °C to 110 °C through a contractor's remote-monitoring software (<a href="https://www.bleepingcomputer.com/news/security/cyberattack-disrupts-blood-storage-refrigeration-systems-in-france/">BleepingComputer</a>). Plasma must stay at -25 °C or colder (<a href="https://www.jpac.org.uk/guidelines/red-book/chapters/7/7-5/7-5-1/">UK Red Book 7.5.1</a>). The freezer obeyed, because nothing between the network and the device knew what the device was <em>for</em>.</p>
+  <p>Old controllers often speak protocols with no login, such as Modbus, and can't be patched. LegacyGuard doesn't change the device: it puts a small QNX system in front of it that knows the device's physics, and lets only safe commands through.</p>`,
+  quiz:[
+   {q:'Why would a firewall not have stopped the November attack?', o:['Firewalls can\'t filter Modbus','The command came through a tool the freezer was supposed to trust','The attackers used an unknown exploit'], a:1, why:'A firewall decides who may talk, not what is physically safe. The command came from a trusted channel; only something that knows the safe range could refuse 110 °C.'},
+   {q:'What does the guard know that the monitoring software did not?', o:['The operators\' passwords','The device\'s safe physical limits','The attacker\'s IP address'], a:1, why:'The guard knows what is safe for this device: its range, how fast a value may change, and which part must never be switched off.'},
+   {q:'A controller is managed only through its maker\'s cloud, with no local port. Can a software guard like this protect it?', o:['Yes, always','Not on its own: there is no path to put it on','Only if it speaks Modbus'], a:1, why:'Checklist question 1 fails: a guard must sit on the only path to the device. You would need the maker\'s help or extra hardware.'}],
+  lab:'revival',
+  build:{steps:'1', text:'Read step 1 and the revival checklist in the codelab, then answer the checklist for a device you know (at home, at school, at work).', cmds:null},
+  done:'I ran one real device through the revival checklist.' },
+
+{ id:'l1', n:'Level 1', title:'Your QNX workbench', medal:'🛠️', badge:'Toolsmith', time:'60-100 min', steps:'2-3',
+  anchor:'#level-1--your-qnx-workbench',
+  goal:'Install the QNX 8.0 tools, start a QNX 8.0 virtual machine, and run your own program on it.',
+  learn:`<p>You develop on a normal PC and run on a QNX target. Here the target is a QNX 8.0 virtual machine in QEMU, built with <code>mkqnximage</code>, inside Ubuntu on Windows (WSL2). <code>qcc</code> is QNX's compiler driver; <code>-Vgcc_ntox86_64</code> chooses GCC for QNX on x86-64.</p>
+  <p>Three shells: <b>Windows PowerShell</b> (only to install Ubuntu), <b>Ubuntu (WSL)</b> where you build, and the <b>QNX target</b> you reach with <code>ssh root@&lt;target-ip&gt;</code>.</p>`,
+  quiz:[
+   {q:'Why build with qcc -Vgcc_ntox86_64 and not Ubuntu\'s gcc?', o:['gcc is too old','Ubuntu\'s gcc builds Linux programs, which QNX can\'t run','qcc is faster'], a:1, why:'qcc drives the QNX toolchain; -V picks the compiler and target. A Linux binary is the wrong format for QNX.'},
+   {q:'You rebuilt the QNX image and ssh fails. What changed?', o:['Your password','The IP address and the SSH host key, and /data is empty','Nothing: the VM is broken'], a:1, why:'A rebuild gets a new DHCP lease and a new host key (ssh-keygen -R), and wipes /data: deploy again.'},
+   {q:'Where on the target can you copy your own programs?', o:['/proc/boot','/data','/dev/name'], a:1, why:'/data is the target\'s writable disk on these images.'}],
+  lab:null,
+  build:{steps:'2-3', text:'Follow step 2 to install SDP 8.0 and boot the VM, then step 3:', cmds:`<span class="c"># Ubuntu (WSL)</span>
+qcc -Vgcc_ntox86_64 -o hello hello.c
+scp hello root@&lt;target-ip&gt;:/data/hello
+ssh root@&lt;target-ip&gt; /data/hello
+<span class="c">Hello from QNX: pid ..., uid 0, ...</span>`},
+  done:'My hello program printed "Hello from QNX" on the target, and the dashboard opens at localhost:8080.' },
+
+{ id:'l2', n:'Level 2', title:'Processes that talk', medal:'📨', badge:'Messenger', time:'30 min', steps:'4',
+  anchor:'#level-2--processes-that-talk',
+  goal:'Write a QNX server and client yourself, and see the kernel tell the server who is calling.',
+  learn:`<p>On QNX, processes talk by <b>message passing</b>. A server creates a named channel (<code>name_attach</code>) and waits in <code>MsgReceive()</code>. A client connects (<code>name_open</code>) and calls <code>MsgSend()</code>, which <b>blocks</b> until the server answers with <code>MsgReply()</code> or refuses with <code>MsgError()</code> (<a href="https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/m/msgsend.html">QNX docs</a>).</p>
+  <p>The server asks the <b>kernel</b> who sent a message, with <code>ConnectClientInfo()</code>. A client can write anything in its message, but it cannot change what the kernel reports about it. LegacyGuard is built on exactly this.</p>`,
+  quiz:[
+   {q:'The server takes 2 s to handle a message. What is the client doing?', o:['Polling for the answer','Blocked in MsgSend() until the reply (REPLY-blocked)','Continuing; the reply arrives as a signal'], a:1, why:'MsgSend() blocks until MsgReply() or MsgError(). No polling, no queue: the reply is the result.'},
+   {q:'A client writes "uid 0" into its message. What uid does our server use?', o:['0, from the message','The uid the kernel reports with ConnectClientInfo()','None: it can\'t know'], a:1, why:'The server never trusts identity inside a message. It asks the kernel.'},
+   {q:'MsgReceive() returned 0. What arrived?', o:['An empty message','A pulse, e.g. a client disconnected','An error'], a:1, why:'rcvid 0 means a pulse: a small one-way message with no client waiting for a reply.'}],
+  lab:'mp',
+  build:{steps:'4', text:'Build the mini-lab, run it, then do the "Your turn": make the server refuse amounts above 100 with MsgError(rcvid, EINVAL).', cmds:`<span class="c"># QNX target</span>
+/data/mp_server &amp;
+/data/mp_client 5                    <span class="c"># client: total is now 5 (the server saw my uid as 0)</span>
+su user1 -c "/data/mp_client 10"     <span class="c"># ... (the server saw my uid as 1001)</span>
+<span class="c"># after your change:</span>
+/data/mp_client 500                  <span class="c"># MsgSend: Invalid argument</span>`},
+  done:'My server reported uid 1001 for user1, and my changed server refused 500 with "MsgSend: Invalid argument".' },
+
+{ id:'l3', n:'Level 3', title:'A guard in front of the device', medal:'🚪', badge:'Gatekeeper', time:'40 min', steps:'5-7',
+  anchor:'#level-3--a-guard-in-front-of-the-device',
+  goal:'Make the guard the only process that can touch the device, and the only door to it.',
+  learn:`<p>The device's serial link belongs to the guard alone (mode 0600, owner uid 1001). The guard serves the name <code>legacyguard</code> and looks every caller's kernel-reported uid up in <a href="${REPO}config/access.conf"><code>config/access.conf</code></a>:</p>
+  <pre>1002 request agent            <span class="c"># the network-facing dashboard</span>
+1003 read    alarm-notifier   <span class="c"># plugin: pages on-call staff</span>
+1004 local   on-site-panel    <span class="c"># the button at the device</span>
+1005 read    csv-export       <span class="c"># plugin: writes a CSV</span></pre>
+  <p><b>read</b> may only ask for status; <b>request</b> may ask for changes, which are still checked against the safety envelope; <b>local</b> is the person at the device. Anyone else is refused and gets no data.</p>`,
+  quiz:[
+   {q:'On a plain image, what stops the agent (uid 1002) from opening the serial link itself?', o:['The firewall','File permissions: 0600, owned by uid 1001','The guard closes it'], a:1, why:'Ordinary POSIX permissions. The agent gets "Permission denied" (dashboard attack 3).'},
+   {q:'A program running as uid 1007 asks the guard for status. What does it get?', o:['The status','A refusal and no data','The status without the audit log'], a:1, why:'1007 is not in access.conf. Only listed uids get answers.'},
+   {q:'Why does a malformed access.conf line stop the guard from starting?', o:['To save memory','A skipped line could silently change who may do what','QNX requires it'], a:1, why:'A typo must never grant access. Refusing to start makes the mistake visible.'}],
+  lab:'access',
+  build:{steps:'5-7', text:'Check the device link and the guard\'s name on the target:', cmds:`<span class="c"># QNX target</span>
+ls -lL /tmp/lg/serial0          <span class="c"># crw-------  1 user1 ...</span>
+ls -l /dev/name/local/          <span class="c"># legacyguard</span>`},
+  done:'I saw the 0600 link owned by user1, the legacyguard name, and the callers on the dashboard.' },
+
+{ id:'l4', n:'Level 4', title:'Physics and time', medal:'🌡️', badge:'Physicist', time:'35 min', steps:'8-9',
+  anchor:'#level-4--physics-and-time',
+  goal:'Teach the guard what is physically safe for the device, and let it watch the device on a real-time schedule.',
+  learn:`<p>The <b>safety envelope</b> is a few lines in a device profile: a safe range, the largest change per command, and the minimum time between changes. Every request passes <code>lg_env_check_setpoint()</code> in <a href="${REPO}guard/envelope.c"><code>guard/envelope.c</code></a>, whoever sends it.</p>
+  <p>The guard also <b>watches</b>: a thread at real-time priority 30 (SCHED_FIFO) reads the device every 250 ms on absolute deadlines, and undoes setpoint changes it did not approve, for example ones made through the device's forgotten maintenance port.</p>`,
+  quiz:[
+   {q:'Plasma profile, approved -32 °C. A request asks for -26 °C. What happens?', o:['ACCEPTED: -26 is in the range','REJECTED: a 6 °C step, the limit is 5 °C','PENDING'], a:1, why:'Physics comes first: -26 °C is inside [-40, -25], but the change is 6 °C and max_step_c = 5.'},
+   {q:'Someone sets -29 °C on the device itself, behind the guard. Restored or adopted?', o:['Restored','Adopted: inside the envelope and outside the confirmation zone','The guard can\'t see it'], a:1, why:'The guard adopts out-of-band changes that are safe and not in the confirmation zone (audit "LOCAL"). -26 °C or 110 °C would be restored.'},
+   {q:'Why sleep until absolute deadlines instead of "250 ms after each poll"?', o:['It uses less CPU','No drift: one poll per period, and lateness can be measured','QNX has no relative sleep'], a:1, why:'A relative sleep adds each poll\'s run time every round, so the schedule drifts.'}],
+  lab:'envelope',
+  build:{steps:'8-9', text:'On the dashboard, click attack 1 (110 °C) and attack 4 (back door), then check the real-time thread:', cmds:`<span class="c"># QNX target</span>
+pidin -F '%a %b %N %U %p %J' | grep lg_guard    <span class="c"># one thread shows 1001  30f</span>`},
+  done:'Attack 1 was REJECTED, attack 4 raised "tamper restores", and I saw the guard thread at 30f.' },
+
+{ id:'l5', n:'Level 5', title:'Contain the damage', medal:'🛡️', badge:'Container', time:'35 min + exercise', steps:'10-11',
+  anchor:'#level-5--contain-the-damage',
+  goal:'Assume parts of the system will be hacked or crash, and make sure the device stays safe anyway.',
+  learn:`<p>Each process starts as root, opens what it needs, switches to its own uid, then denies and <b>locks</b> every QNX ability with <code>procmgr_ability()</code> (<a href="https://qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/abilities.html">QNX abilities</a>). A hacked agent can't open new sockets or the device link.</p>
+  <p>Extras are <b>plugins</b>: separate processes with their own uid and access level. A plugin that crashes or is hacked can't take the guard with it.</p>`,
+  quiz:[
+   {q:'The hacked agent calls socket() to reach the internet. What happens?', o:['It works: it\'s a network process','"Operation not permitted": its abilities are denied and locked','The guard blocks it'], a:1, why:'After start-up the agent has no abilities left, and they are locked so they can\'t be regained.'},
+   {q:'The alarm plugin is hacked and asks the guard for 110 °C. What happens?', o:['REJECTED by the envelope','DENIED: it has read-only access','ACCEPTED'], a:1, why:'uid 1003 has read access: the guard refuses before the envelope is even consulted.'},
+   {q:'A plugin crashes with a memory fault. What happens to the device?', o:['Nothing: only that process ends (exit 139)','The guard restarts','The device stops'], a:0, why:'Processes are isolated on QNX. The guard keeps polling and the device keeps running.'}],
+  lab:'hacked',
+  build:{steps:'10-11', text:'Try the read-only plugin and a crash, then write your own CSV plugin (uid 1006):', cmds:`<span class="c"># QNX target (plain image)</span>
+/data/legacyguard/bin/lg_plugin_alarm --try-write -31 --out /tmp/lg/x.log
+<span class="c"># try-write -31 C -> DENIED: 'alarm-notifier' (uid 1003) has read-only access</span>
+/data/legacyguard/bin/lg_plugin_alarm --out /tmp/lg/c.log --crash-after-ms 1000; echo "exit code $?"
+<span class="c"># Memory fault ... exit code 139</span>`},
+  done:'I saw DENIED and exit code 139, and my own plugin writes /tmp/lg/my-export.csv.' },
+
+{ id:'l6', n:'Level 6', title:'Any device, any attacker', medal:'🔁', badge:'Generalist', time:'45 min + exercise', steps:'12-13',
+  anchor:'#level-6--any-device-any-attacker',
+  goal:'Resist someone with a real login, and protect a device that is not a fridge, with the same binaries.',
+  learn:`<p>A stolen login can send "safe" commands. So the profile adds a <b>change budget</b> (at most N remote changes per window) and an <b>on-site confirmation zone</b> (values near the limit are held until someone at the device confirms them with the panel, uid 1004).</p>
+  <p>The device itself is just a <b>profile</b>: names, unit, register map, limits. The same guard protects a plasma freezer (°C), a platelet incubator (°C, alarms on both sides) and a water pump (bar).</p>`,
+  quiz:[
+   {q:'Plasma. A stolen login asks for -27.5 °C. What happens?', o:['ACCEPTED','PENDING until someone on site confirms','REJECTED'], a:1, why:'-27.5 °C is warmer than the -28 °C threshold: held for the on-site panel, or it expires after 2 minutes.'},
+   {q:'While -27.5 °C is held, the same login asks for -27 °C. What happens?', o:['It replaces the held value','REJECTED: one held change at a time','PENDING as a second request'], a:1, why:'A held change can\'t be swapped after the person on site has looked at it.'},
+   {q:'What did you change in the guard\'s C code to protect the pump?', o:['The envelope check','Nothing: only the profile','The Modbus driver'], a:1, why:'Names, unit, registers and limits live in the profile. That is what makes the approach reusable.'}],
+  lab:'profile',
+  build:{steps:'12-13', text:'Approve a held change on site, run the pump profile, then write your own red-cell profile:', cmds:`<span class="c"># QNX target</span>
+sh /data/legacyguard/scripts/panel-qnx.sh confirm -27.5   <span class="c"># OK: setpoint -27.5 C confirmed on site and applied</span>
+CONF=/data/legacyguard/config/pump.conf sh /data/legacyguard/scripts/run-qnx.sh
+<span class="c"># attack 1: setpoint 110.0 bar is outside the safe range [3.0, 5.0] bar</span>`},
+  done:'I confirmed a held change on site, saw the pump dashboard in bar, and my red-cell profile passed its checks.' },
+
+{ id:'l7', n:'Level 7', title:'Let the OS enforce it', medal:'🏛️', badge:'Enforcer', time:'45 min', steps:'14-15',
+  anchor:'#level-7--let-the-os-enforce-it',
+  goal:'Move the design\'s rules from your code into the operating system, then run every attack against it.',
+  learn:`<p>QNX <b>security policies</b> give each process a type and say what each type may do (<a href="https://qnx.com/developers/docs/8.0/com.qnx.doc.security.system/topic/manual/security_policies.html">QNX docs</a>). The workflow: run everything with <code>secpolgenerate</code> recording, <b>review</b> what it recorded, then enforce. The review matters: the generator records what <em>happened</em>, including our attack demos.</p>
+  <p>On the secured image, even step 4's <code>mp_server</code> is refused (<code>name_attach: Invalid argument</code>): only the processes and names you designed for exist.</p>`,
+  quiz:[
+   {q:'The generator recorded that the agent connected to devc_pty_t (the device link). Keep it?', o:['Keep: it was recorded','Remove: that was the attack demo','Make it root-only'], a:1, why:'A hacked agent must not reach the device link. Recorded does not mean wanted.'},
+   {q:'Why is mp_server refused on the secure image?', o:['It isn\'t signed','No allow_attach rule lets it register a name','It runs as root'], a:1, why:'The policy only allows the names you designed: /dev/name/local/legacyguard for lg_guard_t.'},
+   {q:'What does nonroot mean in a rule?', o:['The rule applies only to non-root users','The ability is kept after the process stops being root','The rule is optional'], a:1, why:'Without nonroot, the ability exists only while the process is still root: how the agent opens its listening socket at start-up but no new ones later.'}],
+  lab:'policy',
+  build:{steps:'14-15', text:'Rebuild the image with the reviewed policy, then run the attack script:', cmds:`<span class="c"># QNX target</span>
+pidin -f an_ | grep lg_                          <span class="c"># each process with its type</span>
+sh /data/legacyguard/scripts/attack-demo.sh      <span class="c"># ACCEPTED, REJECTED, BLOCKED BY QNX ...</span>`},
+  done:'I saw each process with its type, mp_server refused, and the attack verdicts from step 15.' },
+
+{ id:'l8', n:'Final', title:'Revive a greenhouse controller', medal:'🌱', badge:'Reviver', time:'45-60 min', steps:'16',
+  anchor:'#16-final-challenge-revive-a-greenhouse-controller',
+  goal:'Protect a device you have never seen, from its spec sheet alone. No solution to copy; a checker tests it on QNX.',
+  learn:`<p>A grower's 2009 irrigation controller <em>(fictional)</em> still waters well, but its maker stopped updating it. Registers 8-11; flow in L/min. The grower needs: setpoint 8-15 L/min, at most 2 L/min per change, 5 s apart; alarms below 5 and above 18 (warnings at 6 and 17); the pump never off remotely; anything above 13 confirmed in the greenhouse; at most 4 remote changes in 12 hours.</p>
+  <p>Write <code>config/greenhouse.conf</code> (the profile builder in Level 6 helps), deploy it, and run the checker on QNX. It sends real requests, the way an attacker would, and prints PASS or FAIL per requirement.</p>`,
+  quiz:[],
+  lab:'challenge',
+  build:{steps:'16', text:'Run the checker on the target:', cmds:`<span class="c"># QNX target</span>
+sh /data/legacyguard/scripts/check-challenge.sh /data/legacyguard/config/greenhouse.conf
+<span class="c"># ... == 16 passed, 0 failed</span>`},
+  done:'The checker printed "16 passed, 0 failed" for my profile, and I wrote down answers to the three design questions.' }
+];
+
+/* ------------------------------------------------------------------ state */
+let ST = {};
+try { ST = JSON.parse(localStorage.getItem('lg-academy') || '{}'); } catch (e) { ST = {}; }
+const save = () => { try { localStorage.setItem('lg-academy', JSON.stringify(ST)); } catch (e) {} };
+const lv = id => (ST[id] = ST[id] || { quiz: {}, qnx: false, lab: false });
+const quizPassed = L => L.quiz.length === 0 ? !!lv(L.id).challenge : L.quiz.every((q, i) => lv(L.id).quiz[i] === q.a);
+const earned = L => quizPassed(L) && lv(L.id).qnx;
+
+function renderMap() {
+  const map = document.getElementById('map');
+  const cur = location.hash.replace('#', '') || 'l0';
+  map.innerHTML = LEVELS.map(L => `<button class="tile" type="button" data-id="${L.id}" aria-current="${L.id === cur}">
+    <span class="n">${L.n}</span><span class="t">${esc(L.title)}</span>
+    <span class="s">${earned(L) ? 'Badge: ' + L.badge : quizPassed(L) ? 'Quiz done' : L.time}</span>
+    <span class="medal" aria-hidden="true">${earned(L) ? L.medal : ''}</span></button>`).join('');
+  map.querySelectorAll('.tile').forEach(b => b.onclick = () => { location.hash = b.dataset.id; });
+  const n = LEVELS.filter(earned).length;
+  document.getElementById('barFill').style.width = (n / LEVELS.length * 100) + '%';
+  document.querySelector('.bar').setAttribute('aria-valuenow', n);
+  document.getElementById('progText').textContent = `${n} of ${LEVELS.length} badges` + (n === LEVELS.length ? ': all levels complete' : '');
+}
+
+function renderLevel(L) {
+  const s = lv(L.id);
+  const quiz = L.quiz.map((q, i) => `<div class="q" data-i="${i}"><div class="qt">${i + 1}. ${esc(q.q)}</div>
+    <div class="opts">${q.o.map((o, j) => `<button class="opt" type="button" data-j="${j}">${esc(o)}</button>`).join('')}</div><div class="fb"></div></div>`).join('');
+  return `<section class="level" id="sec-${L.id}" aria-labelledby="h-${L.id}">
+   <div class="lhead"><h2 id="h-${L.id}">${L.n} · ${esc(L.title)}</h2><span class="meta">Codelab step${L.steps.includes('-') ? 's' : ''} ${L.steps} · ${L.time} <em>(estimate)</em></span></div>
+   <div class="goal"><p><b>Goal:</b> ${esc(L.goal)}</p><p><a href="${CL + L.anchor}">Open this level in the codelab</a></p></div>
+   <div class="phases">
+    <div class="card"><h3><span class="step">1 · Learn</span></h3>${L.learn}</div>
+    ${L.quiz.length ? `<div class="card"><h3><span class="step">2 · Think</span></h3><p class="small">Pick an answer; you can try again.</p>${quiz}<div class="score"></div></div>` : ''}
+    ${L.lab ? `<div class="card full" id="lab-${L.id}"></div>` : ''}
+    <div class="card"><h3><span class="step">${L.lab ? '4' : '3'} · Build</span> <span class="tag qnx">ON QNX</span></h3>
+      <p>${esc(L.build.text)}</p>${L.build.cmds ? `<pre>${L.build.cmds}</pre>` : ''}
+      <p class="small">Full instructions and our recorded outputs: <a href="${CL + L.anchor}">codelab step${L.steps.includes('-') ? 's' : ''} ${L.steps}</a>.</p></div>
+    <div class="card"><h3><span class="step">${L.lab ? '5' : '4'} · Prove</span></h3>
+      <label class="check"><input type="checkbox" class="qnxdone" ${s.qnx ? 'checked' : ''}><span>${esc(L.done)}</span></label>
+      <p class="small">This is your own honest tick: the page cannot see your QNX machine.${L.id === 'l8' ? ' The self-check above reads the checker\'s output you paste.' : ''}</p>
+      <div class="badge ${earned(L) ? 'got' : ''}"><span class="medal" aria-hidden="true">${L.medal}</span>
+       <div><b>${L.badge}</b><br><span class="small">${earned(L) ? 'Earned.' : (L.quiz.length ? 'Earn it: answer every question right and tick the box.' : 'Earn it: pass the self-check and tick the box.')}</span></div></div>
+    </div>
+   </div></section>`;
+}
+
+function wireLevel(L) {
+  const sec = document.getElementById('sec-' + L.id), s = lv(L.id);
+  const score = () => {
+    const el = sec.querySelector('.score'); if (!el) return;
+    const right = L.quiz.filter((q, i) => s.quiz[i] === q.a).length;
+    el.textContent = `${right} of ${L.quiz.length} right` + (right === L.quiz.length ? ': quiz passed.' : '');
+  };
+  sec.querySelectorAll('.q').forEach(qe => {
+    const i = +qe.dataset.i, q = L.quiz[i];
+    const show = j => {
+      qe.querySelectorAll('.opt').forEach(b => { b.classList.remove('right', 'wrong'); });
+      const b = qe.querySelector(`.opt[data-j="${j}"]`);
+      const ok = j === q.a;
+      b.classList.add(ok ? 'right' : 'wrong');
+      qe.querySelector('.fb').innerHTML = `<div class="why ${ok ? 'good' : 'bad'}">${ok ? '<b>Right.</b> ' : '<b>Not quite.</b> Try again. '}${ok ? esc(q.why) : ''}</div>`;
+    };
+    qe.querySelectorAll('.opt').forEach(b => b.onclick = () => { const j = +b.dataset.j; s.quiz[i] = j; save(); show(j); score(); refresh(L); });
+    if (s.quiz[i] !== undefined) show(s.quiz[i]);
+  });
+  score();
+  sec.querySelector('.qnxdone').onchange = e => { s.qnx = e.target.checked; save(); refresh(L); };
+  if (L.lab) LABS[L.lab](document.getElementById('lab-' + L.id), L);
+}
+
+function refresh(L) {
+  const sec = document.getElementById('sec-' + L.id);
+  const b = sec.querySelector('.badge');
+  b.classList.toggle('got', earned(L));
+  b.querySelector('.small').textContent = earned(L) ? 'Earned.' : (L.quiz.length ? 'Earn it: answer every question right and tick the box.' : 'Earn it: pass the self-check and tick the box.');
+  renderMap();
+}
+
+/* ------------------------------------------------------------------ labs */
+const labHead = (title, note) => `<h3><span class="step">3 · Experiment</span> ${esc(title)} <span class="tag sim">SIMULATION</span></h3><p class="small">${note}</p>`;
+const LABS = {};
+
+LABS.revival = (el, L) => {
+  const Q = ['Can you reach it? (serial, Modbus, CAN or Ethernet you can connect to)',
+             'Can you understand it? (documented or observable protocol)',
+             'Can you describe "safe" as limits on a few values?',
+             'Can you make the guard the only path for remote commands?',
+             'Does it keep doing its job on its own if the guard stops?'];
+  const a = [null, null, null, null, null];
+  el.innerHTML = labHead('Revival checklist', 'Answer for a device you know. This is our guidance from building LegacyGuard, not a standard.') +
+    `<table><tbody>${Q.map((q, i) => `<tr><td>${i + 1}. ${esc(q)}</td><td><div class="yn" role="group" aria-label="Question ${i + 1}"><button type="button" data-i="${i}" data-v="1" aria-pressed="false">Yes</button><button type="button" data-i="${i}" data-v="0" aria-pressed="false">No</button></div></td></tr>`).join('')}</tbody></table><div class="out" id="revOut"><span class="small">Answer all five.</span></div>`;
+  el.querySelectorAll('.yn button').forEach(b => b.onclick = () => {
+    const i = +b.dataset.i; a[i] = +b.dataset.v;
+    el.querySelectorAll(`.yn button[data-i="${i}"]`).forEach(x => x.setAttribute('aria-pressed', x === b));
+    if (a.includes(null)) return;
+    lv(L.id).lab = true; save();
+    const out = el.querySelector('#revOut');
+    let cls, v, p;
+    if (a.every(x => x === 1)) { cls = 'good'; v = 'A software guard fits'; p = 'Like LegacyGuard: a small computer on the only path, with the device\'s limits in a profile.'; }
+    else if (!a[2] || !a[4]) { cls = 'bad'; v = 'Not enough on its own'; p = !a[4] ? 'If the device depends on the guard to stay safe, the guard becomes a new single point of failure. Fix that first.' : 'If "safe" can\'t be written as a few limits, this simple guard can\'t decide what to refuse.'; }
+    else { cls = 'warn'; v = 'Needs extra work or hardware'; p = (!a[0] || !a[3]) ? 'Without a reachable, single path, a guard can only detect, not prevent. A hardware gateway on the only cable is the usual fix.' : 'You need an adapter for its protocol (LegacyGuard speaks Modbus RTU only), or documentation from the maker.'; }
+    out.className = 'out ' + cls; out.innerHTML = `<div class="v">${v}</div><p>${p}</p>`;
+  });
+};
+
+LABS.mp = (el, L) => {
+  el.innerHTML = labHead('Message passing, step by step', 'Click the calls in any order and watch the states, as QNX describes them for MsgSend() and MsgReceive(). Our model of two processes, not QNX itself.') +
+   `<div class="mp"><div class="proc" id="pc"><b>mp_client</b><div class="st" id="cs">READY</div></div><div class="arrow" id="ar">·</div><div class="proc" id="ps"><b>mp_server</b><div class="st" id="ss">READY</div></div></div>
+    <div class="row"><button class="b" type="button" id="bRecv">server: MsgReceive()</button><button class="b" type="button" id="bSend">client: MsgSend(+5)</button><button class="b" type="button" id="bRep">server: MsgReply(total)</button><button class="b alt" type="button" id="bErr">server: MsgError(EINVAL)</button><button class="b alt" type="button" id="bReset">Reset</button></div>
+    <div class="log" id="mlog" aria-live="polite"></div>`;
+  let c = 'READY', s = 'READY', msg = null, total = 0;
+  const $ = id => el.querySelector('#' + id), log = t => { $('mlog').textContent += t + '\n'; $('mlog').scrollTop = 1e6; };
+  const draw = () => {
+    $('cs').textContent = c; $('ss').textContent = s;
+    $('pc').className = 'proc ' + (c === 'READY' ? 'run' : 'blk'); $('ps').className = 'proc ' + (s === 'RECEIVE-blocked' ? 'blk' : 'run');
+    $('ar').textContent = c === 'SEND-blocked' ? 'msg waits →' : c === 'REPLY-blocked' && s !== 'RECEIVE-blocked' ? '← reply due' : '·';
+    $('bSend').disabled = c !== 'READY'; $('bRecv').disabled = s === 'RECEIVE-blocked' || msg !== null;
+    $('bRep').disabled = $('bErr').disabled = !(msg !== null && c === 'REPLY-blocked');
+  };
+  $('bRecv').onclick = () => {
+    if (c === 'SEND-blocked') { msg = 5; c = 'REPLY-blocked'; s = 'READY'; log('MsgReceive(): a client was already waiting, so the message is copied at once. Client is now REPLY-blocked; server runs.'); }
+    else { s = 'RECEIVE-blocked'; log('MsgReceive(): no message yet. Server is RECEIVE-blocked (uses no CPU).'); }
+    lv(L.id).lab = true; save(); draw();
+  };
+  $('bSend').onclick = () => {
+    if (s === 'RECEIVE-blocked') { msg = 5; c = 'REPLY-blocked'; s = 'READY'; log('MsgSend(+5): the server was waiting, so it gets the message now. Client is REPLY-blocked until the server answers.'); }
+    else { c = 'SEND-blocked'; log('MsgSend(+5): the server is not in MsgReceive(). Client is SEND-blocked until it is.'); }
+    draw();
+  };
+  $('bRep').onclick = () => { total += msg; log(`MsgReply(): the client unblocks; MsgSend() returns: "total is now ${total}". The server's ConnectClientInfo() told it the uid.`); msg = null; c = 'READY'; draw(); };
+  $('bErr').onclick = () => { log('MsgError(EINVAL): the client unblocks; MsgSend() returns -1 with errno EINVAL ("Invalid argument"). Nothing was added.'); msg = null; c = 'READY'; draw(); };
+  $('bReset').onclick = () => { c = s = 'READY'; msg = null; total = 0; $('mlog').textContent = ''; draw(); };
+  draw();
+};
+
+LABS.access = (el, L) => {
+  const CALLERS = [['1002', 'agent', 2], ['1003', 'alarm-notifier', 1], ['1004', 'on-site-panel', 3], ['1005', 'csv-export', 1], ['1007', '(not in access.conf)', -1]];
+  const REQS = [['status', 'read status', 1], ['setpoint', 'change the setpoint', 2], ['confirm', 'confirm a held change', 3]];
+  const ANS = ['OK: the status comes back', 'DENIED, but it still gets the status', 'DENIED and no data at all', 'Allowed to ask: the envelope (and budget/hold) decide', 'Allowed: applied if it matches the held change'];
+  el.innerHTML = labHead('Predict the guard\'s answer', 'Pick a caller and a request, predict, then reveal. The rules mirror handle() in guard/lg_guard.c.') +
+   `<div class="grid2"><label class="f">Caller (kernel-reported uid)<select id="ac">${CALLERS.map((c, i) => `<option value="${i}">uid ${c[0]}: ${esc(c[1])}</option>`).join('')}</select></label>
+    <label class="f">Request<select id="ar2">${REQS.map((r, i) => `<option value="${i}">${r[1]}</option>`).join('')}</select></label>
+    <label class="f">Your prediction<select id="ap">${ANS.map((a, i) => `<option value="${i}">${esc(a)}</option>`).join('')}</select></label></div>
+    <div class="row"><button class="b" type="button" id="ago">Reveal</button></div><div class="out" id="aout"><span class="small">Predict first.</span></div>`;
+  el.querySelector('#ago').onclick = () => {
+    const c = CALLERS[+el.querySelector('#ac').value], r = REQS[+el.querySelector('#ar2').value], p = +el.querySelector('#ap').value;
+    let t, why;
+    if (c[2] < 0) { t = 2; why = `uid ${c[0]} is not in the access table: request refused. Unknown callers get nothing back.`; }
+    else if (c[2] < r[2]) { t = 1; why = `'${c[1]}' (uid ${c[0]}) has ${['', 'read-only', 'request', 'on-site'][c[2]]} access: '${r[1]}' needs ${['', 'read', 'request', 'on-site'][r[2]]} access. It may read, so the refusal still carries the status.`; }
+    else if (r[0] === 'status') { t = 0; why = 'Status is allowed for read access and above.'; }
+    else if (r[0] === 'setpoint') { t = 3; why = c[2] === 3 ? 'The on-site panel may ask, and the envelope still checks the value; on-site changes are not remote, so no budget and no hold.' : 'The agent may ask, but every request is still checked: envelope, then change budget, then the confirmation zone.'; }
+    else { t = 4; why = 'Only on-site access may confirm, and only the exact value and request number that are held.'; }
+    lv(L.id).lab = true; save();
+    const o = el.querySelector('#aout'); o.className = 'out ' + (p === t ? 'good' : 'bad');
+    o.innerHTML = `<div class="v">${p === t ? 'Right' : 'The guard says: ' + esc(ANS[t])}</div><p>${esc(why)}</p>`;
+  };
+};
+
+const PRESETS = {
+  plasma:   { name: 'Plasma freezer (plasma.conf)', unit: '°C', min: -400, max: -250, step: 50, interval: 5000, budget: 3, window: 86400, confirm: -280, start: -300 },
+  platelet: { name: 'Platelet incubator (platelet.conf)', unit: '°C', min: 200, max: 240, step: 10, interval: 5000, budget: 3, window: 86400, confirm: 225, start: 220 },
+  pump:     { name: 'Water booster pump (pump.conf)', unit: 'bar', min: 30, max: 50, step: 5, interval: 5000, budget: 3, window: 86400, confirm: 42, start: 40 } };
+const f10 = x => (x / 10).toFixed(1);
+
+LABS.envelope = (el, L) => {
+  el.innerHTML = labHead('Safety envelope simulator', 'A JavaScript copy of the guard\'s order of checks: physics (range, step, interval), then the change budget, then one held change at a time, then the confirmation zone. Values come from the repository\'s profiles. Time here is simulated: use the wait buttons.') +
+   `<div class="grid2"><label class="f">Device profile<select id="ep">${Object.entries(PRESETS).map(([k, v]) => `<option value="${k}">${esc(v.name)}</option>`).join('')}</select></label>
+    <label class="f">Remote request (<span id="eu">°C</span>)<input id="ev" type="number" step="0.1" value="-32"></label></div>
+    <div class="row"><button class="b" type="button" id="eSend">Send remote request</button><button class="b alt" type="button" id="eW5">Wait 5 s</button><button class="b alt" type="button" id="eW24">Wait 24 h</button><button class="b alt" type="button" id="eConf">Confirm on site</button><button class="b alt" type="button" id="eRst">Reset</button></div>
+    <div class="out" id="eout"><span class="small">Try 110, then a big step, then a value near the limit.</span></div>
+    <table class="small" style="margin-top:10px"><tbody><tr><td>Approved setpoint</td><td id="eA"></td><td>Simulated time</td><td id="eT"></td></tr>
+    <tr><td>Remote changes in window</td><td id="eB"></td><td>Held for on-site confirm</td><td id="eH"></td></tr>
+    <tr><td>Safe range / max step</td><td id="eR"></td><td>Confirmation above</td><td id="eC"></td></tr></tbody></table>`;
+  let P, st;
+  const $ = id => el.querySelector('#' + id);
+  const reset = () => { P = PRESETS[$('ep').value]; st = { app: P.start, last: 0, now: 100000, changes: [], held: null }; $('eu').textContent = P.unit; $('ev').value = f10(P.start - P.step >= P.min ? P.start - P.step : P.start); draw(); };
+  const used = () => st.changes.filter(t => st.now - t < P.window * 1000).length;
+  const draw = () => {
+    $('eA').textContent = f10(st.app) + ' ' + P.unit; $('eT').textContent = Math.round((st.now - 100000) / 1000) + ' s';
+    $('eB').textContent = used() + ' of ' + P.budget; $('eH').textContent = st.held === null ? 'nothing' : f10(st.held) + ' ' + P.unit;
+    $('eR').textContent = `[${f10(P.min)}, ${f10(P.max)}] ${P.unit} / ${f10(P.step)} ${P.unit}`; $('eC').textContent = f10(P.confirm) + ' ' + P.unit;
+  };
+  const show = (cls, v, p) => { const o = $('eout'); o.className = 'out ' + cls; o.innerHTML = `<div class="v">${v}</div><p>${esc(p)}</p>`; };
+  const physics = req => {
+    if (req < P.min || req > P.max) return `setpoint ${f10(req)} ${P.unit} is outside the safe range [${f10(P.min)}, ${f10(P.max)}] ${P.unit}`;
+    const step = Math.abs(req - st.app);
+    if (step > P.step) return `change of ${f10(step)} ${P.unit} in one command exceeds the maximum step of ${f10(P.step)} ${P.unit}`;
+    if (st.last !== 0 && st.now - st.last < P.interval) return `too soon: changes must be at least ${P.interval} ms apart`;
+    return null;
+  };
+  $('ep').onchange = reset;
+  $('eSend').onclick = () => {
+    const req = Math.round(parseFloat($('ev').value) * 10);
+    if (isNaN(req)) return show('bad', 'Bad value', 'Type a number.');
+    lv(L.id).lab = true; save();
+    const ph = physics(req);
+    if (ph) return show('bad', 'REJECTED', ph);
+    if (used() >= P.budget) return show('bad', 'REJECTED', `remote change budget used up: ${used()} remote changes in the last ${P.window / 3600} h; further changes must be made on site (and on-call staff get a "possible misuse" notice)`);
+    if (st.held !== null) return show('bad', 'REJECTED', `a change to ${f10(st.held)} ${P.unit} is already waiting for on-site confirmation: it must be confirmed, cancelled or expire first`);
+    if (req > P.confirm) { st.held = req; draw(); return show('warn', 'PENDING', `${f10(req)} ${P.unit} is above ${f10(P.confirm)} ${P.unit}: held until someone at the device confirms it (expires after 2 min)`); }
+    st.app = req; st.last = st.now; st.changes.push(st.now); draw();
+    show('good', 'ACCEPTED', 'within envelope');
+  };
+  $('eW5').onclick = () => { st.now += 5000; draw(); };
+  $('eW24').onclick = () => { st.now += 86400000; st.held = null; draw(); show('', 'A day later', 'The budget window has moved on; any held change expired long ago.'); };
+  $('eConf').onclick = () => {
+    if (st.held === null) return show('', 'Nothing to confirm', 'Nothing is waiting for on-site confirmation.');
+    const ph = physics(st.held);
+    if (ph) { st.held = null; draw(); return show('bad', 'REFUSED on confirm', 'Physics is checked again at confirmation time: ' + ph); }
+    st.app = st.held; st.last = st.now; st.changes.push(st.now); const v = st.held; st.held = null; draw();
+    show('good', 'CONFIRMED', `setpoint ${f10(v)} ${P.unit} confirmed on site and applied (it counts as a remote change)`);
+  };
+  $('eRst').onclick = reset;
+  reset();
+};
+
+LABS.hacked = (el, L) => {
+  const CASES = [
+    ['The hacked agent opens the device link itself', 'BLOCKED BY QNX', '"Permission denied" on a plain image (0600 link owned by uid 1001); "Operation not permitted" under the security policy. Dashboard attack 3.'],
+    ['The hacked agent opens a new network connection', 'BLOCKED BY QNX', '"socket() failed: Operation not permitted": its abilities were denied and locked at start-up. Dashboard attack 5.'],
+    ['The hacked agent asks the guard for 110 °C', 'REJECTED', 'The agent may ask, but the envelope refuses: outside the safe range. Dashboard attack 1.'],
+    ['The hacked agent pretends to be the on-site panel', 'DENIED', 'The guard identifies callers by the uid the kernel reports, not by what the message says: the agent has request access, confirming needs on-site access.'],
+    ['The alarm plugin asks for -31 °C', 'DENIED', '"\'alarm-notifier\' (uid 1003) has read-only access". Recorded with --try-write.'],
+    ['The alarm plugin crashes (memory fault)', 'CONTAINED', 'Only the plugin ends (exit code 139). The guard keeps polling, the device keeps cooling, the next change is still checked.']];
+  const OUT = ['ACCEPTED', 'REJECTED', 'DENIED', 'BLOCKED BY QNX', 'CONTAINED'];
+  el.innerHTML = labHead('What can a hacked or crashing process do?', 'Predict each outcome, then reveal what we recorded on QNX 8.0 (docs/evidence). The page only shows recorded results.') +
+   `<table><tbody>${CASES.map((c, i) => `<tr><td>${esc(c[0])}</td><td style="min-width:170px"><select data-i="${i}">${['Your prediction...'].concat(OUT).map((o, j) => `<option value="${j - 1}">${o}</option>`).join('')}</select></td></tr><tr><td colspan="2" class="small" id="hr${i}"></td></tr>`).join('')}</tbody></table>`;
+  el.querySelectorAll('select').forEach(s => s.onchange = () => {
+    const i = +s.dataset.i, p = +s.value; if (p < 0) return;
+    const c = CASES[i], ok = OUT[p] === c[1];
+    lv(L.id).lab = true; save();
+    el.querySelector('#hr' + i).innerHTML = `<b style="color:var(${ok ? '--ok' : '--hot'})">${ok ? 'Right' : 'Recorded: ' + esc(c[1])}.</b> ${esc(c[2])}`;
+  });
+};
+
+LABS.profile = (el, L) => {
+  const F = [['profile', 'Profile id', 'text', 'my-device'], ['device_name', 'Device name', 'text', 'My old controller'], ['setpoint_name', 'Setpoint name', 'text', 'setpoint'],
+    ['actuator_name', 'Part that must keep running', 'text', 'pump'], ['measure_name', 'Measured value', 'text', 'flow'], ['unit', 'Unit (1-7 chars)', 'text', 'bar'],
+    ['reg_base', 'First register (--reg-base, 0-12)', 'number', '0'], ['setpoint_min', 'Lowest setpoint', 'number', ''], ['setpoint_max', 'Highest setpoint', 'number', ''],
+    ['max_step', 'Max change per command', 'number', ''], ['min_interval_ms', 'Min time between changes (ms)', 'number', '5000'],
+    ['alarm_low', 'Low alarm (blank = none)', 'number', ''], ['warning_low', 'Low warning', 'number', ''], ['warning_high', 'High warning', 'number', ''], ['alarm_high', 'High alarm', 'number', ''],
+    ['confirm_above', 'Confirm on site above (blank = never)', 'number', ''], ['remote_change_budget', 'Remote changes allowed (0-32)', 'number', '3'],
+    ['remote_change_window_s', 'Budget window (s, max 86400)', 'number', '86400'], ['sim_setpoint', 'Simulator start value', 'number', ''], ['kind', 'Simulator kind', 'select', 'pump']];
+  el.innerHTML = labHead('Profile builder', 'Fill in a device; the page writes the profile and checks it with the same rules the guard\'s loader uses (envelope.c). It doesn\'t know any right answers: you decide the numbers.') +
+   `<div class="grid2">${F.map(([k, lab, t, v]) => t === 'select' ? `<label class="f">${lab}<select id="pf_${k}"><option>pump</option><option>freezer</option><option>platelet</option></select></label>` : `<label class="f">${lab}<input id="pf_${k}" type="${t}" step="any" value="${esc(v)}"></label>`).join('')}</div>
+   <div class="row"><label class="check" style="padding:0"><input type="checkbox" id="pf_off"><span>Allow switching the ${'part'} off remotely</span></label></div>
+   <div class="out" id="pfOut"></div><pre id="pfConf" tabindex="0" aria-label="Generated profile"></pre><div class="row"><button class="b alt" type="button" id="pfCopy">Copy profile</button><span class="small" id="pfMsg"></span></div>`;
+  const $ = k => el.querySelector('#pf_' + k);
+  const num = k => { const v = $(k).value.trim(); return v === '' ? null : Number(v); };
+  const upd = () => {
+    const e = [], w = [];
+    const unit = $('unit').value.trim();
+    if (!/^[A-Za-z0-9%/]{1,7}$/.test(unit)) e.push('unit: 1-7 letters, digits, % or /');
+    for (const k of ['profile', 'device_name', 'setpoint_name', 'actuator_name', 'measure_name']) if (!$(k).value.trim()) e.push(k + ' is empty');
+    const base = num('reg_base');
+    if (base === null || !Number.isInteger(base) || base < 0 || base > 12) e.push('first register: a whole number 0-12 (the simulator has 16 registers)');
+    const mn = num('setpoint_min'), mx = num('setpoint_max'), stp = num('max_step');
+    const dflt = (k, v) => w.push(`${k} not set: the guard would silently use the plasma freezer's default (${v}), almost certainly wrong for your device`);
+    if (mn === null) dflt('setpoint_min', -40); if (mx === null) dflt('setpoint_max', -25);
+    if (mn !== null && mx !== null && mn > mx) e.push('lowest setpoint is above the highest');
+    if (stp !== null && stp <= 0) e.push('max change must be above 0'); if (stp === null) dflt('max_step', 5);
+    const ah = num('alarm_high'), al = num('alarm_low'), wh = num('warning_high'), wl = num('warning_low'), cf = num('confirm_above');
+    if (ah === null) dflt('alarm_high', -25); if (wh === null) dflt('warning_high', -27);
+    if (al !== null && ah !== null && al >= ah) e.push('low alarm must be below the high alarm');
+    if (al !== null && wl === null) w.push('low alarm without a low warning');
+    if (mn !== null && mx !== null && ah !== null && mx > ah) w.push('the highest setpoint is above the high alarm');
+    if (cf !== null && mn !== null && mx !== null && (cf < mn || cf >= mx)) w.push('the confirmation threshold is outside the range, so it never or always applies');
+    const bud = num('remote_change_budget'); if (bud === null || bud < 0 || bud > 32 || !Number.isInteger(bud)) e.push('budget: a whole number 0-32');
+    const win = num('remote_change_window_s'); if (win === null || win < 1 || win > 86400) e.push('window: 1-86400 s');
+    for (const k of ['setpoint_min', 'setpoint_max', 'max_step', 'alarm_high', 'alarm_low', 'warning_high', 'warning_low', 'confirm_above', 'sim_setpoint'])
+      { const v = num(k); if (v === null) continue;
+        if (Math.abs(v) > 3000) e.push(k + ': must be between -3000 and 3000');
+        else if (Math.abs(v * 10 - Math.round(v * 10)) > 1e-9) w.push(k + ': the guard rounds it to one decimal'); }
+    const sp = num('sim_setpoint'); if (sp !== null && mn !== null && mx !== null && (sp < mn || sp > mx)) w.push('the simulator starts outside the range: the guard will correct it at start-up');
+    const b = base === null ? 0 : base, line = (k, v) => v === null || v === '' ? '' : `${k.padEnd(14)} = ${v}\n`;
+    const conf = `# LegacyGuard device profile, written with the Academy's profile builder.\n# sim: --kind ${$('kind').value}${$('kind').value === 'pump' ? ' --unit ' + unit : ''}${sp !== null ? ' --setpoint ' + sp : ''} --reg-base ${b}\n` +
+      line('profile', $('profile').value.trim()) + line('device_name', $('device_name').value.trim()) + line('setpoint_name', $('setpoint_name').value.trim()) +
+      line('actuator_name', $('actuator_name').value.trim()) + line('measure_name', $('measure_name').value.trim()) + line('unit', unit) +
+      line('reg_setpoint', b) + line('reg_actuator', b + 1) + line('reg_measure', b + 2) + line('reg_running', b + 3) + '\n' +
+      line('setpoint_min', mn) + line('setpoint_max', mx) + line('max_step', stp) + line('min_interval_ms', num('min_interval_ms')) +
+      line('allow_remote_actuator_off', $('off').checked ? 'yes' : 'no') + line('warning_high', wh) + line('alarm_high', ah) + line('warning_low', wl) + line('alarm_low', al) +
+      line('alarm_delay_ms', 2000) + line('poll_period_ms', 250) + '\n' + line('remote_change_budget', bud) + line('remote_change_window_s', win) +
+      (cf !== null ? line('confirm_above', cf) + line('confirm_timeout_s', 120) : '');
+    el.querySelector('#pfConf').textContent = conf;
+    const o = el.querySelector('#pfOut');
+    o.className = 'out ' + (e.length ? 'bad' : w.length ? 'warn' : 'good');
+    o.innerHTML = `<div class="v">${e.length ? 'The guard would refuse to start' : w.length ? 'Loads, but check these' : 'Looks valid'}</div>` +
+      (e.concat(w).length ? `<p>${e.concat(w).map(esc).join('<br>')}</p>` : '') + '<p class="small">The real judge is the loader on QNX: if the guard refuses to start, /tmp/lg-guard.log names the bad line.</p>';
+    if (!e.length) { lv(L.id).lab = true; save(); }
+  };
+  el.querySelectorAll('input,select').forEach(i => i.addEventListener('input', upd));
+  el.querySelector('#pfCopy').onclick = () => { navigator.clipboard?.writeText(el.querySelector('#pfConf').textContent).then(() => el.querySelector('#pfMsg').textContent = 'Copied.', () => el.querySelector('#pfMsg').textContent = 'Select the text and copy it.'); };
+  upd();
+};
+
+LABS.policy = (el, L) => {
+  const R = [
+    ['allow_attach lg_guard_t { /dev/name/local/legacyguard };', 0, 'Keep. Only the guard may serve the name the others connect to.'],
+    ['lg_agent_t, after start-up (nonroot): channel_connect:lg_guard_t', 0, 'Keep. Talking to the guard is the agent\'s whole job.'],
+    ['lg_agent_t, after start-up (nonroot): channel_connect:devc_pty_t', 1, 'Remove. That is the device link: recorded only because our attack demo made the agent open it.'],
+    ['lg_agent_t, after start-up (nonroot): network/jailroot', 2, 'Root-only. The agent needs it to open its listening socket at start-up, as root. After that, a hacked agent must not open new sockets.'],
+    ['lg_agent_t, after start-up (nonroot): channel_connect:devb_t (added by hand)', 0, 'Keep. devb_t is the disk filesystem; /tmp lives there. The generator missed it (our explanation: inherited shell redirection).']];
+  const C = ['Keep', 'Remove', 'Root-only (start-up)'];
+  el.innerHTML = labHead('Review the generated policy', 'These are rules secpolgenerate recorded (or we added) for LegacyGuard. Decide each one; the answers are the decisions in config/legacyguard.secpol.') +
+   `<table><tbody>${R.map((r, i) => `<tr><td><div class="rule">${esc(r[0])}</div><div class="small" id="pr${i}" style="margin-top:6px"></div></td><td style="min-width:150px"><select data-i="${i}"><option value="-1">Decide...</option>${C.map((c, j) => `<option value="${j}">${c}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table>`;
+  el.querySelectorAll('select').forEach(s => s.onchange = () => {
+    const i = +s.dataset.i, p = +s.value; if (p < 0) return;
+    lv(L.id).lab = true; save();
+    const ok = p === R[i][1];
+    el.querySelector('#pr' + i).innerHTML = `<b style="color:var(${ok ? '--ok' : '--hot'})">${ok ? 'Right' : 'Our policy: ' + C[R[i][1]]}.</b> ${esc(R[i][2])}`;
+  });
+};
+
+LABS.challenge = (el, L) => {
+  el.innerHTML = labHead('Self-check: paste your checker output', 'Run check-challenge.sh on QNX and paste what it printed. The page reads the PASS/FAIL lines. It is a self-check for you, not proof: anyone can type text.') +
+   `<textarea id="chIn" placeholder="== starting LegacyGuard with ...&#10;PASS  1 the guard accepted your profile and is running&#10;..."></textarea>
+    <div class="row"><button class="b" type="button" id="chGo">Check</button></div><div class="out" id="chOut"><span class="small">Waiting for your output.</span></div>
+    <p class="small">Stuck? The codelab has three hints under the challenge, and the profile builder in Level 6 checks the rules the loader applies.</p>`;
+  const o = el.querySelector('#chOut');
+  const judge = txt => {
+    const pass = (txt.match(/^PASS +\d+/gm) || []).length, fails = txt.match(/^FAIL +.*$/gm) || [];
+    const sum = txt.match(/== (\d+) passed, (\d+) failed/);
+    if (!sum && !pass && !fails.length) { o.className = 'out bad'; o.innerHTML = '<div class="v">No checker output found</div><p>Paste everything check-challenge.sh printed.</p>'; return false; }
+    if (sum && +sum[1] === 16 && +sum[2] === 0 && pass === 16) { o.className = 'out good'; o.innerHTML = '<div class="v">16 of 16: challenge complete</div><p>Now answer the three design questions in the codelab, then tick the box below.</p>'; return true; }
+    o.className = 'out warn';
+    o.innerHTML = `<div class="v">${pass} passed, ${fails.length} failed</div><p>Fix the <b>first</b> FAIL first (each check changes the device's state):<br><code>${esc(fails[0] || 'missing lines: paste the whole output')}</code></p>`;
+    return false;
+  };
+  el.querySelector('#chGo').onclick = () => { const ok = judge(el.querySelector('#chIn').value); lv(L.id).challenge = ok; lv(L.id).lab = true; save(); refresh(L); };
+  if (lv(L.id).challenge) { o.className = 'out good'; o.innerHTML = '<div class="v">16 of 16: challenge complete</div><p>(from your earlier paste)</p>'; }
+};
+
+/* ------------------------------------------------------------------ boot */
+document.getElementById('levels').innerHTML = LEVELS.map(renderLevel).join('');
+LEVELS.forEach(wireLevel);
+function route() {
+  const id = (location.hash || '#l0').slice(1);
+  const L = LEVELS.find(x => x.id === id) || LEVELS[0];
+  document.querySelectorAll('.level').forEach(s => s.classList.toggle('on', s.id === 'sec-' + L.id));
+  renderMap();
+}
+window.addEventListener('hashchange', () => { route(); document.getElementById('sec-' + ((location.hash || '#l0').slice(1))) ?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+document.getElementById('resetBtn').onclick = () => { if (confirm('Forget all your answers and badges in this browser?')) { ST = {}; save(); location.reload(); } };
+route();
+</script>
+</body>
+</html>

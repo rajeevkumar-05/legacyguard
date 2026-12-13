@@ -14,7 +14,7 @@
  *
  *   lg_plugin_alarm [--uid N] [--period-ms N] [--out FILE] [--try-write C]
  *
- * --try-write C asks the guard once to set C degrees, to show that a
+ * --try-write V asks the guard once to set the value V, to show that a
  * read-only plugin is refused.
  * --crash-after-ms N simulates a plugin bug: after N ms the plugin dereferences
  * a NULL pointer (a real SIGSEGV), to show the guard and device are unaffected.
@@ -57,7 +57,7 @@ static void usage(void)
             "  --uid N        uid to run as, default %d (must be in the guard's access table)\n"
             "  --period-ms N  how often to read the guard's status, default 500\n"
             "  --out FILE     where to record notifications, default " LG_RUN_DIR "/alerts.log\n"
-            "  --try-write C  once, ask the guard to set C degC (a read-only plugin is refused)\n"
+            "  --try-write V  once, ask the guard to set V (a read-only plugin is refused)\n"
             "  --crash-after-ms N  demo only: crash with a real SIGSEGV after N ms\n",
             LG_PLUGIN_ALARM_UID);
 }
@@ -114,7 +114,7 @@ int main(int argc, char **argv)
         if (call(LG_REQ_SET_SETPOINT, x10, &rep) != 0) {
             lg_log(WHO, "try-write: guard unreachable");
         } else {
-            lg_log(WHO, "try-write %s C -> %s: %s", try_write,
+            lg_log(WHO, "try-write %s %s -> %s: %s", try_write, rep.status.unit[0] ? rep.status.unit : "C",
                    rep.result == LG_RESULT_DENIED ? "DENIED" : rep.result == LG_RESULT_OK ? "ACCEPTED" : "REFUSED",
                    rep.reason);
         }
@@ -167,9 +167,11 @@ int main(int argc, char **argv)
             char ts[32], t[16];
             lg_timestamp(ts, sizeof ts);
             lg_fmt_c10(t, sizeof t, rep.status.temperature_x10);
-            fprintf(f, "%s NOTIFY freezer %s at %s C%s%s\n", ts, state_name(rep.status.alarm_state), t,
+            fprintf(f, "%s NOTIFY %s %s at %s %s%s%s\n", ts, rep.status.device_name,
+                    state_name(rep.status.alarm_state), t, rep.status.unit,
                     rep.status.alarm_text[0] ? ": " : "", rep.status.alarm_text);
-            lg_log(WHO, "freezer %s at %s C (on-call notified)", state_name(rep.status.alarm_state), t);
+            lg_log(WHO, "%s %s at %s %s (on-call notified)", rep.status.device_name,
+                   state_name(rep.status.alarm_state), t, rep.status.unit);
             last = rep.status.alarm_state;
         }
         lg_sleep_ms((unsigned)period);

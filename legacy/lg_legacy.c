@@ -4,6 +4,10 @@
  *   --kind freezer   plasma freezer: on/off compressor thermostat (default)
  *   --kind platelet  platelet incubator/agitator: temperature held near 22 C,
  *                    agitator motor that must keep running
+ *   --kind pump      pump controller: the measured value (pressure, flow...)
+ *                    follows the setpoint while the pump runs, and falls when it
+ *                    stops (a fictional example of a non-temperature device)
+ *   --unit U         unit shown in the simulator's own log (default C, bar for pump)
  *   --reg-base N     put its four registers at N..N+3 (default 0), so a device
  *                    profile's register map is really exercised
  *
@@ -50,6 +54,11 @@ static uint16_t g_regs[SIM_REGS];
 static uint8_t g_writable[SIM_REGS];
 static int R_SP, R_EN, R_T, R_RUN;   /* register addresses: base + 0..3 */
 static int g_platelet;               /* 0 = freezer, 1 = platelet incubator/agitator */
+static int g_pump;                   /* 1 = water booster pump (value in bar)          */
+static const char *g_unit = "C";
+#define K_PUMP 0.3                   /* 1/s, pressure toward setpoint (pump running)   */
+#define K_DRAIN 0.2                  /* 1/s, pressure toward static head (pump off)    */
+#define STATIC_HEAD_BAR 0.5
 #define K_CTRL 0.05                  /* 1/s, incubator heating/cooling toward setpoint */
 static double g_temp;
 static double g_speed = 1.0;
@@ -62,7 +71,8 @@ static void on_write(uint16_t reg, uint16_t value, void *ctx)
     g_writes++;
     if (reg == R_SP) {
         lg_fmt_c10(v, sizeof v, (int16_t)value);
-        lg_log(WHO, "setpoint register written = %s C via %s (no authentication, accepted)", v, via);
+        lg_log(WHO, "setpoint register written = %s %s via %s (no authentication, accepted)", v, g_unit,
+               via);
     } else {
         lg_log(WHO, "register %u written = %u via %s (no authentication, accepted)", reg, value, via);
     }
@@ -74,6 +84,18 @@ static void step_model(double dt)
     int enabled = g_regs[R_EN] != 0;
     int running = g_regs[R_RUN] != 0;
 
+    if (g_pump) {
+        /* booster pump: its own controller drives line pressure toward the
+         * setpoint while the pump runs; stopped, pressure falls to the static head */
+        dt *= g_speed;
+        double k = (enabled ? K_PUMP : K_DRAIN) * dt;
+        double target = enabled ? sp : STATIC_HEAD_BAR;
+        g_temp += (target - g_temp) * (k > 1.0 ? 1.0 : k);
+        g_regs[R_RUN] = (uint16_t)enabled;
+        long p10 = (long)(g_temp * 10.0 + (g_temp < 0 ? -0.5 : 0.5));
+        g_regs[R_T] = (uint16_t)(int16_t)p10;
+        return;
+    }
     if (g_platelet) {
         /* incubator: its own controller drives the cabinet toward the setpoint
          * (whatever it is); the agitator motor simply runs while enabled */
@@ -115,7 +137,7 @@ static void write_plant_state(void)
     fprintf(f,
             "{\"kind\":\"%s\",\"temperature_c\":%.2f,\"setpoint_c\":%.1f,\"compressor_enable\":%u,"
             "\"compressor_running\":%u,\"ambient_c\":%.1f,\"writes\":%u}\n",
-            g_platelet ? "platelet" : "freezer", g_temp, (int16_t)g_regs[R_SP] / 10.0, g_regs[R_EN],
+            g_pump ? "pump" : g_platelet ? "platelet" : "freezer", g_temp, (int16_t)g_regs[R_SP] / 10.0, g_regs[R_EN],
             g_regs[R_RUN], AMBIENT_C, g_writes);
     fclose(f);
     chmod(tmp, 0644);
@@ -256,8 +278,8 @@ static void handle_maint(int lfd)
             char s[16];
             lg_fmt_c10(s, sizeof s, v);
             snprintf(body, sizeof body,
-                     "{\"ok\":true,\"note\":\"legacy maintenance port accepted setpoint %s C "
-                     "without authentication\"}", s);
+                     "{\"ok\":true,\"note\":\"legacy maintenance port accepted setpoint %s %s "
+                     "without authentication\"}", s, g_unit);
             maint_reply(c, 200, body);
         } else {
             maint_reply(c, 400, "{\"ok\":false,\"error\":\"bad value\"}");
@@ -276,17 +298,18 @@ static void usage(void)
 {
     fprintf(stderr,
             "usage: lg_legacy [--link pty|fifo] [--path P] [--owner-uid N] [--no-chown]\n"
-            "                 [--setpoint C] [--speed X] [--maint-port N] [--kind freezer|platelet]\n"
-            "                 [--reg-base N]\n"
+            "                 [--setpoint C] [--speed X] [--maint-port N] [--kind freezer|platelet|pump]\n"
+            "                 [--reg-base N] [--unit U]\n"
             "  --link      serial link type (default pty)\n"
             "  --path      pty symlink or fifo prefix (default " LG_RUN_DIR "/serial0)\n"
             "  --owner-uid uid that will own the link: the guard (default %d)\n"
             "  --no-chown  don't change ownership (testing without root)\n"
-            "  --setpoint  initial setpoint in C (default -30)\n"
+            "  --setpoint  initial setpoint (default -30 C, 22 C or 4 bar, by kind)\n"
             "  --speed     thermal model time acceleration (default 1)\n"
             "  --maint-port vendor maintenance port, 0 = off (default 5020)\n"
             "  --kind      device to simulate (default freezer)\n"
-            "  --reg-base  address of the first of its 4 registers (default 0, max 12)\n",
+            "  --reg-base  address of the first of its 4 registers (default 0, max 12)\n"
+            "  --unit      unit for the simulator's log (default C; bar for --kind pump)\n",
             LG_GUARD_UID);
 }
 
@@ -295,7 +318,7 @@ int main(int argc, char **argv)
     const char *link_type = "pty", *path = LG_RUN_DIR "/serial0";
     int owner = LG_GUARD_UID, do_chown = 1, maint_port = 5020;
     double sp_c = -1000.0; /* = default for the kind */
-    int base = 0;
+    int base = 0, unit_set = 0;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--link") == 0 && i + 1 < argc) {
             link_type = argv[++i];
@@ -315,10 +338,15 @@ int main(int argc, char **argv)
             const char *k = argv[++i];
             if (strcmp(k, "platelet") == 0) {
                 g_platelet = 1;
+            } else if (strcmp(k, "pump") == 0) {
+                g_pump = 1;
             } else if (strcmp(k, "freezer") != 0) {
                 usage();
                 return 2;
             }
+        } else if (strcmp(argv[i], "--unit") == 0 && i + 1 < argc) {
+            g_unit = argv[++i];
+            unit_set = 1;
         } else if (strcmp(argv[i], "--reg-base") == 0 && i + 1 < argc) {
             base = atoi(argv[++i]);
             if (base < 0 || base > SIM_REGS - 4) {
@@ -329,6 +357,9 @@ int main(int argc, char **argv)
             usage();
             return 2;
         }
+    }
+    if (g_pump && !unit_set) {
+        g_unit = "bar";
     }
     signal(SIGPIPE, SIG_IGN);
     if (lg_ensure_run_dir() != 0) {
@@ -343,12 +374,13 @@ int main(int argc, char **argv)
     g_writable[R_SP] = 1;
     g_writable[R_EN] = 1;
     if (sp_c < -999.0) {
-        sp_c = g_platelet ? 22.0 : -30.0;
+        sp_c = g_pump ? 4.0 : g_platelet ? 22.0 : -30.0;
     }
     g_temp = sp_c;
     g_regs[R_SP] = (uint16_t)(int16_t)(sp_c * 10.0);
     g_regs[R_EN] = 1;
-    lg_log(WHO, "simulating a %s, registers %d..%d", g_platelet ? "platelet incubator/agitator" : "cold-storage freezer/fridge",
+    lg_log(WHO, "simulating a %s, registers %d..%d",
+           g_pump ? "pump controller" : g_platelet ? "platelet incubator/agitator" : "cold-storage freezer/fridge",
            base, base + 3);
     step_model(0.0);
 

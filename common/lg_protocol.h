@@ -37,7 +37,7 @@
 typedef struct {
     uint16_t type;
     uint16_t reserved;
-    int32_t  value;        /* setpoint in degC x10, or 0/1 for compressor */
+    int32_t  value;        /* setpoint x10 in the profile's unit, or 0/1 for the actuator */
     char     origin[32];   /* who is asking, e.g. "agent/http" (for the audit log) */
 } lg_request;
 
@@ -108,6 +108,7 @@ typedef struct {
     int16_t  env_alarm_low_x10;
     uint32_t pending_seq;          /* number of the held change (low 16 bits are
                                       echoed by the panel's confirm)              */
+    char     unit[8];              /* unit of setpoint and measurement ("C", "bar") */
 } lg_status;
 
 typedef struct {

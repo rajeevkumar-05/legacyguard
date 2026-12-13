@@ -305,11 +305,13 @@ static void api_state(int c)
     lg_json_escape(sn, sizeof sn, g_prof.setpoint_name);
     lg_json_escape(an, sizeof an, g_prof.actuator_name);
     lg_json_escape(mn, sizeof mn, g_prof.measure_name);
+    char un[24];
+    lg_json_escape(un, sizeof un, g_prof.unit);
     sb_add(&b, "{\"mode\":\"%s\",\"os\":\"%s\",\"device\":{\"name\":\"%s\",\"setpoint\":\"%s\","
-               "\"actuator\":\"%s\",\"measure\":\"%s\",\"min_c\":%.1f,\"max_c\":%.1f,\"alarm_c\":%.1f,"
+               "\"actuator\":\"%s\",\"measure\":\"%s\",\"unit\":\"%s\",\"min_c\":%.1f,\"max_c\":%.1f,\"step_c\":%.1f,\"alarm_c\":%.1f,"
                "\"alarm_low_c\":%s,\"confirm_above_c\":%.1f,\"confirm\":%d},\"guard\":",
-           g_direct ? "unprotected" : "guarded", os, dn, sn, an, mn, g_prof.sp_min_x10 / 10.0,
-           g_prof.sp_max_x10 / 10.0, g_prof.alarm_x10 / 10.0, low,
+           g_direct ? "unprotected" : "guarded", os, dn, sn, an, mn, un, g_prof.sp_min_x10 / 10.0,
+           g_prof.sp_max_x10 / 10.0, g_prof.max_step_x10 / 10.0, g_prof.alarm_x10 / 10.0, low,
            g_prof.confirm_above_x10 / 10.0, g_prof.confirm_enabled);
     lg_reply rep;
     if (!g_direct && guard_call(LG_REQ_STATUS, 0, "agent/status", &rep) == 0 &&

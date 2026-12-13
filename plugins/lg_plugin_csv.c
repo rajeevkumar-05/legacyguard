@@ -55,7 +55,7 @@ int main(int argc, char **argv)
         return 1;
     }
     if (ftell(f) == 0) {
-        fprintf(f, "time,temperature_c,setpoint_c,actuator_running,alarm_state\n");
+        fprintf(f, "time,measured,setpoint,unit,actuator_running,alarm_state\n");
     }
     lg_log(WHO, "exporting every %d ms to %s", period, out);
     for (;;) {

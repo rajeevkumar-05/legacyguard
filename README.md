@@ -2,8 +2,10 @@
 
 **Physics-aware protection for devices that can't protect themselves.**
 
-LegacyGuard is a guardian that runs on **QNX OS 8.0** and sits between an old, unpatchable device (here,
-a blood-plasma freezer controller) and the network. The network can only *request* changes. Only
+LegacyGuard is a guardian that runs on **QNX OS 8.0** and sits between an old, unpatchable device and the
+network, so the device can stay in service safely instead of being replaced. The worked example is a
+blood-plasma freezer controller; the same binaries also protect a platelet incubator and a water pump,
+each described by a device profile. The network can only *request* changes. Only
 LegacyGuard can *act* on the device, and only if the change is physically safe.
 
 > **QNX version:** QNX Software Development Platform (SDP) **8.0**
@@ -11,7 +13,9 @@ LegacyGuard can *act* on the device, and only if the change is physically safe.
 > **Toolchain:** QNX **`qcc`** (`-Vgcc_ntox86_64`), from the SDP 8.0 host tools
 > **Category:** Robotics & Medical
 
-**Learn how it was built:** [codelab](docs/CODELAB.md) · **Proof it runs on QNX 8.0:** [evidence](docs/evidence/README.md) ·
+**Learn to build it:** [codelab](docs/CODELAB.md) (8 levels, checks with hidden answers, and a final
+challenge checked on QNX) · [LegacyGuard Academy](docs/academy/index.html) (interactive companion: one HTML
+file, open it in any browser) · **Proof it runs on QNX 8.0:** [evidence](docs/evidence/README.md) ·
 **Set it up yourself:** [QNX setup guide](docs/QNX_SETUP.md)
 
 ---
@@ -108,7 +112,7 @@ because it came from an *authorised* tool. What was missing was something that k
 | Processes started with security types (`on -T lg_guard_t ...`) | `scripts/run-qnx.sh` | |
 | On-site panel: separate process, access level `local`, type `lg_panel_t`; confirms held changes | `panel/lg_panel.c`, `guard/lg_guard.c` | `main()`, `handle()` (`LG_REQ_LOCAL_CONFIRM`) |
 | Change budget and confirmation zone | `guard/envelope.c` | `lg_env_check_budget()`, `lg_env_needs_confirm()` |
-| Device profile: register map, names, low alarms (one block read over QNX's serial link) | `guard/envelope.c`, `guard/lg_guard.c` | `lg_envelope_load()`, `poll_device()` |
+| Device profile: register map, names, unit, low alarms (one block read over QNX's serial link) | `guard/envelope.c`, `guard/lg_guard.c` | `lg_envelope_load()`, `poll_device()` |
 
 The live dashboard shows the operating system it is running on (from `uname`), so the demo proves it
 runs on QNX.
@@ -119,15 +123,15 @@ runs on QNX.
 common/   shared code: QNX message passing, privileges, Modbus RTU framing, device link
 guard/    lg_guard (the guardian) and the safety envelope
 agent/    lg_agent (untrusted network agent: web dashboard + JSON API)
-legacy/   lg_legacy (simulated legacy freezer controller)
+legacy/   lg_legacy (simulated legacy controller: freezer, platelet incubator or pump)
 web/      dashboard (single HTML file, no external dependencies)
 plugins/  example plugin: lg_plugin_alarm (read-only alarm notifier)
 panel/    lg_panel: the on-site confirmation panel (simulated button at the device)
           (plugins/ also holds lg_plugin_csv, the codelab exercise's reference solution)
-config/   device profiles (plasma freezer, platelet incubator, vaccine fridge, red-cell fridge), access table, QNX security policy
-scripts/  run on QNX, deploy, attack replay, host test
+config/   device profiles (plasma freezer, platelet incubator, vaccine fridge, red-cell fridge, water pump), access table, QNX security policy
+scripts/  run on QNX, deploy, attack replay, host test, codelab challenge checker
 tests/    unit tests (safety envelope, Modbus framing)
-docs/     plan, QNX setup guide, codelab
+docs/     plan, QNX setup guide, codelab (docs/codelab: mini-lab sources), academy (interactive companion)
 ```
 
 ## Build (QNX 8.0)
@@ -193,8 +197,12 @@ and forwards ports 8080 and 5020 so that `http://localhost:8080/` works in a Win
 | 27 | Platelet profile, no guard: 110 °C | Obeyed; cabinet warms past 24 °C | verified Dec 12 |
 | 28 | While a change is held, the stolen login asks for another one (swap attempt) | **REJECTED**: "already waiting for on-site confirmation" | verified Dec 13 |
 | 29 | The confirm names a different value or an old request number | Refused: nothing applied (the panel and the guard both check) | verified Dec 13 |
+| 30 | Pump profile (`config/pump.conf`, bar): 110 bar, a 1 bar step, pump off | All **REJECTED**, and every reason is in bar | verified Dec 13 |
+| 31 | Pump profile: 4.3 bar, then the on-site panel; back door sets 8 bar | **PENDING**, then confirmed; the back door is **restored** to 4.3 bar | verified Dec 13 |
+| 32 | Pump profile, no guard: 110 bar | Obeyed; line pressure rises past the 6 bar alarm | verified Dec 13 |
+| 33 | Codelab challenge checker on a correct greenhouse profile (L/min), a wrong one, one with a typo | 16/16 PASS; 9 FAIL; guard refuses to start and the checker names the line | verified Dec 13 (our profile is not in the repository) |
 
-Unit tests: `make host-test` on a Linux host (45 checks: 37 safety envelope, change budget, confirmation zone and device profiles; 8 Modbus framing; verified Dec 13 with GCC 13.3, no warnings). The envelope tests also run on the QNX target (compiled with `qcc`).
+Unit tests: `make host-test` on a Linux host (55 checks: 47 safety envelope, change budget, confirmation zone, device profiles and units; 8 Modbus framing; verified Dec 13 with GCC 13.3, no warnings). The envelope tests also run on the QNX target (compiled with `qcc`).
 
 ## Testing on a non-QNX host (development only)
 
@@ -204,8 +212,10 @@ The submission is the QNX build above.
 
 ## Honest limitations
 
-- The legacy freezer is **simulated**, with a **time-accelerated** thermal model. The guardian is real code
+- The legacy devices are **simulated**, with **time-accelerated** models. The pump and the codelab's
+  greenhouse controller are **fictional** examples with illustrative numbers. The guardian is real code
   running on QNX 8.0.
+- LegacyGuard speaks **Modbus RTU** only. Devices with other protocols need their own adapter code.
 - In a real deployment, the cable between guard and device must be physically protected; a gateway cannot
   secure the legacy link by itself
   ([Tübingen](https://atlas.cs.uni-tuebingen.de/~menth/papers/Menth26i.pdf)).

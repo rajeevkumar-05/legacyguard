@@ -140,6 +140,43 @@ int main(void)
     fclose(f);
     lg_envelope_defaults(&v);
     CHECK(lg_envelope_load(&v, "/tmp/lg_test_env.conf") == 1, "a budget above 32 is an error");
+
+    /* --- a device that is not a fridge: generic keys and a unit --- */
+    lg_envelope_defaults(&v);
+    CHECK(strcmp(v.unit, "C") == 0, "the default unit is degrees C");
+    f = fopen("/tmp/lg_test_env.conf", "w");
+    fprintf(f, "device_name = Water booster pump\nactuator_name = pump\nunit = bar\n"
+               "setpoint_min = 3\nsetpoint_max = 5\nmax_step = 0.5\n"
+               "alarm_high = 6\nwarning_high = 5.5\nalarm_low = 2\nwarning_low = 2.5\n"
+               "confirm_above = 4.5\n");
+    fclose(f);
+    lg_envelope_defaults(&v);
+    CHECK(lg_envelope_load(&v, "/tmp/lg_test_env.conf") == 0, "a water-pump profile (bar) loads");
+    CHECK(strcmp(v.unit, "bar") == 0 && v.sp_min_x10 == 30 && v.sp_max_x10 == 50 && v.max_step_x10 == 5 &&
+              v.alarm_x10 == 60 && v.warning_x10 == 55 && v.low_alarm_enabled && v.alarm_low_x10 == 20 &&
+              v.confirm_enabled && v.confirm_above_x10 == 45,
+          "generic keys parsed: 3..5 bar, step 0.5, alarms 2 / 6 bar, confirm above 4.5");
+    lg_env_state ps = { .approved_sp_x10 = 40 };
+    CHECK(lg_env_check_setpoint(&v, &ps, 1100, 10000, why, sizeof why) == 0 &&
+              strstr(why, "110.0 bar") != NULL && strstr(why, "[3.0, 5.0] bar") != NULL,
+          "110 bar is rejected, and the reason is in bar");
+    CHECK(lg_env_check_setpoint(&v, &ps, 50, 10000, why, sizeof why) == 0 && strstr(why, "0.5 bar") != NULL,
+          "4.0 -> 5.0 bar in one step is rejected (max step 0.5 bar)");
+    CHECK(lg_env_check_setpoint(&v, &ps, 45, 10000, why, sizeof why) == 1, "4.0 -> 4.5 bar is accepted");
+    CHECK(lg_env_needs_confirm(&v, 48) == 1 && lg_env_needs_confirm(&v, 45) == 0,
+          "4.8 bar needs on-site confirmation, 4.5 bar does not");
+    CHECK(lg_env_check_compressor(&v, 0, why, sizeof why) == 0 && strstr(why, "pump") != NULL,
+          "a remote 'pump off' is refused, and the reason names the pump");
+    f = fopen("/tmp/lg_test_env.conf", "w");
+    fprintf(f, "unit = b ar\n");
+    fclose(f);
+    lg_envelope_defaults(&v);
+    CHECK(lg_envelope_load(&v, "/tmp/lg_test_env.conf") == 1, "a unit with a space is an error");
+    f = fopen("/tmp/lg_test_env.conf", "w");
+    fprintf(f, "unit = kilopascal\n");
+    fclose(f);
+    lg_envelope_defaults(&v);
+    CHECK(lg_envelope_load(&v, "/tmp/lg_test_env.conf") == 1, "a unit longer than 7 characters is an error");
     remove("/tmp/lg_test_env.conf");
 
     printf("\n%s (%d failure%s)\n", fails ? "FAILED" : "ALL PASSED", fails, fails == 1 ? "" : "s");

@@ -15,6 +15,7 @@ void lg_envelope_defaults(lg_envelope *e)
     snprintf(e->setpoint_name, sizeof e->setpoint_name, "setpoint");
     snprintf(e->actuator_name, sizeof e->actuator_name, "compressor");
     snprintf(e->measure_name, sizeof e->measure_name, "cabinet temperature");
+    snprintf(e->unit, sizeof e->unit, "C");
     e->reg_setpoint = 0;
     e->reg_actuator = 1;
     e->reg_measure = 2;
@@ -57,6 +58,28 @@ static int set_c10(int *dst, const char *v)
     }
     *dst = x;
     return 0;
+}
+
+/* a unit is 1-7 letters, digits, '%' or '/', e.g. "C", "bar", "rpm", "L/min" */
+static int set_unit(char *dst, size_t n, const char *v)
+{
+    size_t len = strlen(v);
+    if (len == 0 || len >= n) {
+        return -1;
+    }
+    for (size_t i = 0; i < len; i++) {
+        if (!isalnum((unsigned char)v[i]) && v[i] != '%' && v[i] != '/') {
+            return -1;
+        }
+    }
+    snprintf(dst, n, "%s", v);
+    return 0;
+}
+
+/* each limit has a generic key and, for older profiles, a "_c" (degrees C) key */
+static int key_is(const char *k, const char *generic, const char *celsius)
+{
+    return strcmp(k, generic) == 0 || strcmp(k, celsius) == 0;
 }
 
 static int set_reg(uint16_t *dst, const char *v)
@@ -113,6 +136,8 @@ int lg_envelope_load(lg_envelope *e, const char *path)
             snprintf(e->actuator_name, sizeof e->actuator_name, "%s", v);
         } else if (strcmp(k, "measure_name") == 0) {
             snprintf(e->measure_name, sizeof e->measure_name, "%s", v);
+        } else if (strcmp(k, "unit") == 0) {
+            rc = set_unit(e->unit, sizeof e->unit, v);
         } else if (strcmp(k, "reg_setpoint") == 0) {
             rc = set_reg(&e->reg_setpoint, v);
         } else if (strcmp(k, "reg_actuator") == 0) {
@@ -121,26 +146,26 @@ int lg_envelope_load(lg_envelope *e, const char *path)
             rc = set_reg(&e->reg_measure, v);
         } else if (strcmp(k, "reg_running") == 0) {
             rc = set_reg(&e->reg_running, v);
-        } else if (strcmp(k, "alarm_low_c") == 0) {
+        } else if (key_is(k, "alarm_low", "alarm_low_c")) {
             rc = set_c10(&e->alarm_low_x10, v);
             e->low_alarm_enabled = (rc == 0);
-        } else if (strcmp(k, "warning_low_c") == 0) {
+        } else if (key_is(k, "warning_low", "warning_low_c")) {
             rc = set_c10(&e->warning_low_x10, v);
         } else if (strcmp(k, "allow_remote_actuator_off") == 0) {
             e->allow_remote_off = (strcmp(v, "1") == 0 || strcmp(v, "yes") == 0);
-        } else if (strcmp(k, "setpoint_min_c") == 0) {
+        } else if (key_is(k, "setpoint_min", "setpoint_min_c")) {
             rc = set_c10(&e->sp_min_x10, v);
-        } else if (strcmp(k, "setpoint_max_c") == 0) {
+        } else if (key_is(k, "setpoint_max", "setpoint_max_c")) {
             rc = set_c10(&e->sp_max_x10, v);
-        } else if (strcmp(k, "max_step_c") == 0) {
+        } else if (key_is(k, "max_step", "max_step_c")) {
             rc = set_c10(&e->max_step_x10, v);
         } else if (strcmp(k, "min_interval_ms") == 0) {
             rc = set_u32(&e->min_interval_ms, v);
         } else if (strcmp(k, "allow_remote_compressor_off") == 0) {
             e->allow_remote_off = (strcmp(v, "1") == 0 || strcmp(v, "yes") == 0);
-        } else if (strcmp(k, "alarm_c") == 0) {
+        } else if (key_is(k, "alarm_high", "alarm_c")) {
             rc = set_c10(&e->alarm_x10, v);
-        } else if (strcmp(k, "warning_c") == 0) {
+        } else if (key_is(k, "warning_high", "warning_c")) {
             rc = set_c10(&e->warning_x10, v);
         } else if (strcmp(k, "alarm_delay_ms") == 0) {
             rc = set_u32(&e->alarm_delay_ms, v);
@@ -160,7 +185,7 @@ int lg_envelope_load(lg_envelope *e, const char *path)
             if (rc == 0) {
                 e->change_window_ms = s * 1000u;
             }
-        } else if (strcmp(k, "confirm_above_c") == 0) {
+        } else if (key_is(k, "confirm_above", "confirm_above_c")) {
             rc = set_c10(&e->confirm_above_x10, v);
             e->confirm_enabled = (rc == 0);
         } else if (strcmp(k, "confirm_timeout_s") == 0) {
@@ -266,8 +291,8 @@ int lg_env_check_setpoint(const lg_envelope *e, const lg_env_state *st,
         lg_fmt_c10(a, sizeof a, req);
         lg_fmt_c10(b, sizeof b, e->sp_min_x10);
         lg_fmt_c10(c, sizeof c, e->sp_max_x10);
-        snprintf(reason, n, "setpoint %s C is outside the safe range [%s, %s] C for profile '%s'",
-                 a, b, c, e->profile);
+        snprintf(reason, n, "setpoint %s %s is outside the safe range [%s, %s] %s for profile '%s'",
+                 a, e->unit, b, c, e->unit, e->profile);
         return 0;
     }
     int step = req - st->approved_sp_x10;
@@ -277,8 +302,8 @@ int lg_env_check_setpoint(const lg_envelope *e, const lg_env_state *st,
     if (step > e->max_step_x10) {
         lg_fmt_c10(a, sizeof a, step);
         lg_fmt_c10(b, sizeof b, e->max_step_x10);
-        snprintf(reason, n, "change of %s C in one command exceeds the maximum step of %s C",
-                 a, b);
+        snprintf(reason, n, "change of %s %s in one command exceeds the maximum step of %s %s",
+                 a, e->unit, b, e->unit);
         return 0;
     }
     if (st->last_change_ms != 0 && now_ms - st->last_change_ms < e->min_interval_ms) {

@@ -5,7 +5,7 @@
  * next to the device. It is a separate QNX process with its own uid (1004) and
  * the access level "local" in config/access.conf, and it never touches the
  * network. Changes into the confirmation zone (e.g. a plasma freezer set warmer
- * than -28 C) are held by lg_guard until this panel confirms them, so stolen
+ * than -28 C for the plasma freezer) are held by lg_guard until this panel confirms them, so stolen
  * remote credentials alone cannot move the device close to its limit.
  *
  *   lg_panel status     show what, if anything, is waiting
@@ -93,12 +93,13 @@ int main(int argc, char **argv)
                 return 2;
             }
             if (want != value) {
-                printf("REFUSED: the waiting change is %s C, not %s C: nothing confirmed\n", p, approve);
+                printf("REFUSED: the waiting change is %s %s, not %s %s: nothing confirmed\n", p,
+                       rep.status.unit, approve, rep.status.unit);
                 return 1;
             }
         }
-        printf("confirming %s C, requested by %s (request #%u)\n", p, rep.status.pending_by,
-               (unsigned)seq);
+        printf("confirming %s %s, requested by %s (request #%u)\n", p, rep.status.unit,
+               rep.status.pending_by, (unsigned)seq);
     }
     if (call(type, value, seq, &rep) != 0) {
         printf("guard unreachable\n");
@@ -117,14 +118,15 @@ int main(int argc, char **argv)
     char t[16], sp[16];
     lg_fmt_c10(t, sizeof t, s->temperature_x10);
     lg_fmt_c10(sp, sizeof sp, s->device_setpoint_x10);
-    printf("cabinet %s C, setpoint %s C, remote changes %u of %u in the window\n", t, sp,
-           (unsigned)s->budget_used, (unsigned)s->budget_max);
+    printf("%s %s %s, setpoint %s %s, remote changes %u of %u in the window\n", s->measure_name, t,
+           s->unit, sp, s->unit, (unsigned)s->budget_used, (unsigned)s->budget_max);
     if (s->pending) {
         char p[16];
         lg_fmt_c10(p, sizeof p, s->pending_sp_x10);
-        printf("WAITING (request #%u): %s asked for %s C, %u s left. Run 'lg_panel confirm %s' or "
+        printf("WAITING (request #%u): %s asked for %s %s, %u s left. Run 'lg_panel confirm %s' or "
                "'lg_panel cancel'.\n",
-               (unsigned)(uint16_t)s->pending_seq, s->pending_by, p, (unsigned)(s->pending_left_ms / 1000u), p);
+               (unsigned)(uint16_t)s->pending_seq, s->pending_by, p, s->unit,
+               (unsigned)(s->pending_left_ms / 1000u), p);
     } else {
         printf("nothing is waiting for confirmation\n");
     }

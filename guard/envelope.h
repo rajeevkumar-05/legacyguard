@@ -6,6 +6,7 @@
  * A profile describes a legacy controller with one controlled value (a
  * setpoint), one part that must keep running (compressor, agitator, pump...),
  * one measured value with high and/or low alarms, and a "running" flag.
+ * The value can be in any unit (degrees C, bar, rpm...): "unit" names it.
  * Defaults describe the plasma freezer, so older profiles still load.
  */
 #ifndef LG_ENVELOPE_H
@@ -21,6 +22,7 @@ typedef struct {
     char     setpoint_name[24];    /* e.g. "setpoint"                              */
     char     actuator_name[24];    /* the part that must keep running: "compressor" */
     char     measure_name[32];     /* e.g. "cabinet temperature"                   */
+    char     unit[8];              /* unit of setpoint and measurement: "C", "bar"  */
     /* --- where its Modbus holding registers are --- */
     uint16_t reg_setpoint;         /* RW, signed, unit x10                         */
     uint16_t reg_actuator;         /* RW, 0/1: actuator enable                     */

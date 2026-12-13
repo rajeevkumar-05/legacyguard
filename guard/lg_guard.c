@@ -129,6 +129,14 @@ static void notice(const char *fmt, ...)
     audit("SECURITY", "%s", g_st.notice);
 }
 
+/* a value with the profile's unit: "-32.0 C", "4.5 bar" (callers use 24-byte buffers) */
+static void fmt_v(char *buf, size_t n, int x10)
+{
+    char num[12];
+    lg_fmt_c10(num, sizeof num, x10);
+    snprintf(buf, n, "%s %s", num, g_env.unit);
+}
+
 /* Write an approved setpoint to the device and remember it. Called with g_mu held. */
 static int apply_setpoint(int sp, int remote, const char *who)
 {
@@ -136,9 +144,9 @@ static int apply_setpoint(int sp, int remote, const char *who)
                     IO_TIMEOUT_MS) != 0) {
         return -1;
     }
-    char a[16], b[16];
-    lg_fmt_c10(a, sizeof a, g_est.approved_sp_x10);
-    lg_fmt_c10(b, sizeof b, sp);
+    char a[24], b[24];
+    fmt_v(a, sizeof a, g_est.approved_sp_x10);
+    fmt_v(b, sizeof b, sp);
     uint64_t now = lg_now_ms();
     g_est.approved_sp_x10 = sp;
     g_est.last_change_ms = now;
@@ -148,7 +156,7 @@ static int apply_setpoint(int sp, int remote, const char *who)
     g_st.device_setpoint_x10 = (int16_t)sp;
     g_st.accepted++;
     g_st.change_seq++;
-    snprintf(g_st.last_change, sizeof g_st.last_change, "setpoint %.8s -> %.8s C by %.60s", a, b, who);
+    snprintf(g_st.last_change, sizeof g_st.last_change, "setpoint %.20s -> %.20s by %.38s", a, b, who);
     return 0;
 }
 
@@ -160,7 +168,7 @@ static void poll_device(void)
     int ok = lg_mb_read(&g_link, LG_MB_SLAVE_ID, g_env.reg_first, g_env.reg_count, r,
                         IO_TIMEOUT_MS) == 0;
     g_st.last_poll_us = (uint32_t)(lg_now_us() - t0);
-    char a[16], b[16];
+    char a[24], b[24];
 
     if (!ok) {
         g_st.device_online = 0;
@@ -184,19 +192,19 @@ static void poll_device(void)
     /* Out-of-band changes (local panel, or someone reaching the link another way). */
     int dev_sp = g_st.device_setpoint_x10;
     if (dev_sp != g_est.approved_sp_x10) {
-        lg_fmt_c10(a, sizeof a, dev_sp);
-        lg_fmt_c10(b, sizeof b, g_est.approved_sp_x10);
+        fmt_v(a, sizeof a, dev_sp);
+        fmt_v(b, sizeof b, g_est.approved_sp_x10);
         if (lg_env_in_range(&g_env, dev_sp) && !lg_env_needs_confirm(&g_env, dev_sp)) {
-            audit("LOCAL", "setpoint changed outside LegacyGuard to %s C (inside envelope): adopted", a);
+            audit("LOCAL", "setpoint changed outside LegacyGuard to %s (inside envelope): adopted", a);
             g_est.approved_sp_x10 = dev_sp;
         } else if (lg_mb_write(&g_link, LG_MB_SLAVE_ID, g_env.reg_setpoint,
                                (uint16_t)(int16_t)g_est.approved_sp_x10, IO_TIMEOUT_MS) == 0) {
             g_st.tamper_restores++;
             g_st.device_setpoint_x10 = (int16_t)g_est.approved_sp_x10;
-            audit("TAMPER", "device %s was changed to %s C behind the guard: restored to %s C",
+            audit("TAMPER", "device %s was changed to %s behind the guard: restored to %s",
                   g_env.setpoint_name, a, b);
         } else {
-            audit("TAMPER", "device %s is %s C and could NOT be restored", g_env.setpoint_name, a);
+            audit("TAMPER", "device %s is %s and could NOT be restored", g_env.setpoint_name, a);
             set_alarm(LG_ALARM_ACTIVE, "tampering detected and restore failed");
         }
     }
@@ -210,15 +218,15 @@ static void poll_device(void)
 
     /* An unconfirmed change expires: nothing was applied, so nothing to undo. */
     if (g_pend.active && lg_now_ms() - g_pend.since_ms >= g_env.confirm_timeout_ms) {
-        lg_fmt_c10(b, sizeof b, g_pend.sp_x10);
+        fmt_v(b, sizeof b, g_pend.sp_x10);
         g_pend.active = 0;
-        notice("change to %s C requested by %s was not confirmed on site in time: discarded", b,
+        notice("change to %s requested by %s was not confirmed on site in time: discarded", b,
                g_pend.by);
     }
 
     /* Temperature alarm, independent of the network and of the device's own logic. */
     int t = g_st.temperature_x10;
-    lg_fmt_c10(a, sizeof a, t);
+    fmt_v(a, sizeof a, t);
     uint64_t now = lg_now_ms();
     int too_low = g_env.low_alarm_enabled && t < g_env.alarm_low_x10;
     if (t > g_env.alarm_x10 || too_low) {
@@ -227,7 +235,7 @@ static void poll_device(void)
         }
         if (now - g_over_alarm_since >= g_env.alarm_delay_ms) {
             char txt[96];
-            snprintf(txt, sizeof txt, "%s %s C is %s the alarm limit", g_env.measure_name, a,
+            snprintf(txt, sizeof txt, "%s %s is %s the alarm limit", g_env.measure_name, a,
                      too_low ? "below" : "above");
             if (g_st.alarm_state != LG_ALARM_ACTIVE) {
                 set_alarm(LG_ALARM_ACTIVE, txt);
@@ -239,7 +247,7 @@ static void poll_device(void)
             if (t > g_env.warning_x10 ||
                 (g_env.low_alarm_enabled && t < g_env.warning_low_x10)) {
                 char txt[96];
-                snprintf(txt, sizeof txt, "%s %s C is approaching the limit", g_env.measure_name, a);
+                snprintf(txt, sizeof txt, "%s %s is approaching the limit", g_env.measure_name, a);
                 if (g_st.alarm_state != LG_ALARM_WARNING) {
                     set_alarm(LG_ALARM_WARNING, txt);
                 }
@@ -404,6 +412,7 @@ static void fill_status(lg_reply *rep)
     snprintf(g_st.setpoint_name, sizeof g_st.setpoint_name, "%s", g_env.setpoint_name);
     snprintf(g_st.actuator_name, sizeof g_st.actuator_name, "%s", g_env.actuator_name);
     snprintf(g_st.measure_name, sizeof g_st.measure_name, "%s", g_env.measure_name);
+    snprintf(g_st.unit, sizeof g_st.unit, "%s", g_env.unit);
     g_st.low_alarm_enabled = (uint8_t)g_env.low_alarm_enabled;
     g_st.env_alarm_low_x10 = (int16_t)g_env.alarm_low_x10;
     g_st.pending = (uint8_t)g_pend.active;
@@ -425,7 +434,7 @@ static void handle(const lg_request *req, lg_reply *rep, int client_uid)
     char claimed[sizeof req->origin];
     memcpy(claimed, req->origin, sizeof claimed);
     sanitize(claimed, sizeof claimed);
-    char v[16];
+    char v[24];
 
     memset(rep, 0, sizeof *rep);
     rep->result = LG_RESULT_OK;
@@ -486,19 +495,19 @@ static void handle(const lg_request *req, lg_reply *rep, int client_uid)
         int sp = req->value;
         int remote = cl->level < LG_ACCESS_LOCAL; /* the on-site panel is not "remote" */
         uint64_t now = lg_now_ms();
-        lg_fmt_c10(v, sizeof v, sp);
+        fmt_v(v, sizeof v, sp);
         /* 1. physics: is this change safe at all? (applies to everyone) */
         if (!lg_env_check_setpoint(&g_env, &g_est, sp, now, rep->reason, sizeof rep->reason)) {
             rep->result = LG_RESULT_REJECTED;
             g_st.rejected++;
-            audit("REJECT", "setpoint %s C requested by %s: %s", v, origin, rep->reason);
+            audit("REJECT", "setpoint %s requested by %s: %s", v, origin, rep->reason);
             break;
         }
         /* 2. budget: valid credentials making "safe" change after "safe" change */
         if (remote && !lg_env_check_budget(&g_env, &g_est, now, rep->reason, sizeof rep->reason)) {
             rep->result = LG_RESULT_REJECTED;
             g_st.rejected++;
-            audit("REJECT", "setpoint %s C requested by %s: %s", v, origin, rep->reason);
+            audit("REJECT", "setpoint %s requested by %s: %s", v, origin, rep->reason);
             /* tell people once a minute at most: every refusal is still audited above */
             if (g_misuse_notice_ms == 0 || now - g_misuse_notice_ms >= 60000u) {
                 notice("possible misuse of valid credentials: %s keeps changing the setpoint "
@@ -511,19 +520,19 @@ static void handle(const lg_request *req, lg_reply *rep, int client_uid)
          *    Only one held change at a time: a waiting change cannot be swapped for another
          *    one after the person on site has looked at it. */
         if (remote && g_pend.active) {
-            char p[16];
-            lg_fmt_c10(p, sizeof p, g_pend.sp_x10);
+            char p[24];
+            fmt_v(p, sizeof p, g_pend.sp_x10);
             rep->result = LG_RESULT_REJECTED;
             g_st.rejected++;
             snprintf(rep->reason, sizeof rep->reason,
-                     "a change to %s C is already waiting for on-site confirmation: "
+                     "a change to %s is already waiting for on-site confirmation: "
                      "it must be confirmed, cancelled or expire first", p);
-            audit("REJECT", "setpoint %s C requested by %s: %s", v, origin, rep->reason);
+            audit("REJECT", "setpoint %s requested by %s: %s", v, origin, rep->reason);
             break;
         }
         if (remote && lg_env_needs_confirm(&g_env, sp)) {
-            char lim[16];
-            lg_fmt_c10(lim, sizeof lim, g_env.confirm_above_x10);
+            char lim[24];
+            fmt_v(lim, sizeof lim, g_env.confirm_above_x10);
             g_pend.active = 1;
             g_pend.sp_x10 = sp;
             g_pend.since_ms = now;
@@ -531,10 +540,10 @@ static void handle(const lg_request *req, lg_reply *rep, int client_uid)
             snprintf(g_pend.by, sizeof g_pend.by, "%s (uid %d)", cl->name, client_uid);
             rep->result = LG_RESULT_PENDING;
             snprintf(rep->reason, sizeof rep->reason,
-                     "%s C is above %s C: held until someone at the device confirms it "
+                     "%s is above %s: held until someone at the device confirms it "
                      "(within %u s); nothing has been changed",
                      v, lim, (unsigned)(g_env.confirm_timeout_ms / 1000u));
-            notice("on-site confirmation needed: %s asked for %s C", g_pend.by, v);
+            notice("on-site confirmation needed: %s asked for %s", g_pend.by, v);
             break;
         }
         char who[64];
@@ -542,9 +551,9 @@ static void handle(const lg_request *req, lg_reply *rep, int client_uid)
         if (apply_setpoint(sp, remote, who) != 0) {
             rep->result = LG_RESULT_DEVICE;
             snprintf(rep->reason, sizeof rep->reason, "device did not acknowledge the write");
-            audit("ERROR", "setpoint %s C requested by %s: device write failed", v, origin);
+            audit("ERROR", "setpoint %s requested by %s: device write failed", v, origin);
         } else {
-            audit("ACCEPT", "setpoint %s C requested by %s", v, origin);
+            audit("ACCEPT", "setpoint %s requested by %s", v, origin);
         }
         break;
     }
@@ -556,24 +565,24 @@ static void handle(const lg_request *req, lg_reply *rep, int client_uid)
             snprintf(rep->reason, sizeof rep->reason, "nothing is waiting for confirmation");
             break;
         }
-        lg_fmt_c10(v, sizeof v, g_pend.sp_x10);
+        fmt_v(v, sizeof v, g_pend.sp_x10);
         if (req->type == LG_REQ_LOCAL_CANCEL) {
             g_pend.active = 0;
-            snprintf(rep->reason, sizeof rep->reason, "change to %s C cancelled on site", v);
-            audit("CANCEL", "change to %s C requested by %s was cancelled on site by %s", v,
+            snprintf(rep->reason, sizeof rep->reason, "change to %s cancelled on site", v);
+            audit("CANCEL", "change to %s requested by %s was cancelled on site by %s", v,
                   g_pend.by, origin);
             break;
         }
         /* the person on site approved what the panel showed them: the same value and
          * the same request number, or nothing happens */
         if (req->value != g_pend.sp_x10 || req->reserved != (uint16_t)g_pend.seq) {
-            char shown[16];
-            lg_fmt_c10(shown, sizeof shown, req->value);
+            char shown[24];
+            fmt_v(shown, sizeof shown, req->value);
             rep->result = LG_RESULT_REJECTED;
             snprintf(rep->reason, sizeof rep->reason,
-                     "the waiting change is not the one confirmed (%s C, request #%u): "
+                     "the waiting change is not the one confirmed (%s, request #%u): "
                      "check 'lg_panel status' and confirm again", shown, (unsigned)req->reserved);
-            audit("REJECT", "on-site confirm of %s C #%u by %s does not match the waiting change (%s C #%u)",
+            audit("REJECT", "on-site confirm of %s #%u by %s does not match the waiting change (%s #%u)",
                   shown, (unsigned)req->reserved, origin, v, (unsigned)(uint16_t)g_pend.seq);
             break;
         }
@@ -590,8 +599,8 @@ static void handle(const lg_request *req, lg_reply *rep, int client_uid)
             snprintf(rep->reason, sizeof rep->reason, "device did not acknowledge the write");
             break;
         }
-        snprintf(rep->reason, sizeof rep->reason, "setpoint %s C confirmed on site and applied", v);
-        audit("CONFIRM", "setpoint %s C requested by %s, confirmed on site by %s", v, g_pend.by, origin);
+        snprintf(rep->reason, sizeof rep->reason, "setpoint %s confirmed on site and applied", v);
+        audit("CONFIRM", "setpoint %s requested by %s, confirmed on site by %s", v, g_pend.by, origin);
         g_pend.active = 0;
         break;
     }
@@ -749,19 +758,19 @@ int main(int argc, char **argv)
         lg_sleep_ms(250);
     }
     int sp = (int16_t)r[g_env.reg_setpoint - g_env.reg_first];
-    char a[16], b[16];
-    lg_fmt_c10(a, sizeof a, sp);
+    char a[24], b[24];
+    fmt_v(a, sizeof a, sp);
     if (lg_env_in_range(&g_env, sp)) {
         g_est.approved_sp_x10 = sp;
     } else {
         int fix = sp < g_env.sp_min_x10 ? g_env.sp_min_x10 : g_env.sp_max_x10;
-        lg_fmt_c10(b, sizeof b, fix);
+        fmt_v(b, sizeof b, fix);
         if (lg_mb_write(&g_link, LG_MB_SLAVE_ID, g_env.reg_setpoint, (uint16_t)(int16_t)fix,
                         IO_TIMEOUT_MS) == 0) {
-            audit("TAMPER", "at start-up the device setpoint was %s C (unsafe): set to %s C", a, b);
+            audit("TAMPER", "at start-up the device setpoint was %s (unsafe): set to %s", a, b);
             g_est.approved_sp_x10 = fix;
         } else {
-            lg_log(WHO, "device setpoint %s C is unsafe and cannot be corrected", a);
+            lg_log(WHO, "device setpoint %s is unsafe and cannot be corrected", a);
             return 1;
         }
     }
@@ -796,9 +805,9 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    lg_fmt_c10(a, sizeof a, g_env.sp_min_x10);
-    lg_fmt_c10(b, sizeof b, g_env.sp_max_x10);
-    audit("START", "LegacyGuard active: profile '%s', setpoint envelope [%s, %s] C, link %s",
+    fmt_v(a, sizeof a, g_env.sp_min_x10);
+    fmt_v(b, sizeof b, g_env.sp_max_x10);
+    audit("START", "LegacyGuard active: profile '%s', setpoint envelope [%s, %s], link %s",
           g_env.profile, a, b, link_spec);
 
     for (;;) {
