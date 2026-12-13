@@ -1,6 +1,6 @@
 /*
  * lg_plugin_csv - second example plugin (the codelab's "your turn" exercise,
- * step 10): appends the device's state to a CSV file every 10 s.
+ * step 11): appends the device's state to a CSV file every 10 s.
  *
  * Like lg_plugin_alarm it is a separate QNX process with its own uid (1005)
  * and READ-ONLY access in config/access.conf. It opens its file while still
