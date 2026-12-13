@@ -101,6 +101,13 @@ wired to real device models; an independent temperature sensor (today the guard 
 reading); user accounts and HTTPS for the dashboard; per-register rules for devices with several
 setpoints; more legacy protocols; and the safety and security certification a medical installation needs.
 
+## How judges can run it
+
+The repository is public and MIT-licensed, free to use without restriction. Building needs QNX SDP 8.0,
+which is free for non-commercial use (https://qnx.software/en/developers/get-started/qnx-everywhere).
+Step-by-step setup on Windows 11 (WSL2 + QEMU): `docs/QNX_SETUP.md`; one-command start:
+`scripts/wsl-up.sh`. The project was created during the Submission Period (Nov 2 - Dec 15, 2026).
+
 ## Honest limits
 
 The legacy device is simulated with a time-accelerated thermal model; timing measured in a VM is
@@ -112,6 +119,10 @@ QNX SDP 8.0, QNX OS 8.0, qcc, C, mkqnximage, QEMU, WSL2, Modbus RTU, HTML/JavaSc
 
 ## AI assistance
 
-_(Check the official rules page for whether AI-assisted coding must be disclosed. If it must, or if you
-want to be transparent anyway, add one line here, e.g. "Built with help from Anthropic's Claude as a
-coding assistant; all code was built and tested on QNX 8.0.")_
+_(The official rules (checked Dec 13) do not require disclosing AI tools. They do require the Submission
+to be your original work product, the result of your ideas and creativity, and solely owned by you, and
+winners' "role in the creation of the Submission" is verified. Being open is the safer choice (our
+opinion). Suggested line, edit or delete as you decide:)_
+
+LegacyGuard's idea, scope and design decisions are mine; I built it with an AI coding assistant
+(Anthropic's Claude), and every part was compiled with `qcc` and tested on QNX 8.0.

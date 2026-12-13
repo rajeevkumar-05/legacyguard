@@ -5,8 +5,12 @@ Rules we follow (hackathon rules + our own decisions):
 - Shows LegacyGuard **running on QNX 8.0** (the target it was built for: QEMU x86_64).
 - **No music**, no third-party logos or brand names on screen. Describe the November 2026 incident
   generically on screen ("a national blood service"); the sources go in the Devpost text, not the video.
-- Close other windows and browser tabs; hide desktop icons and notifications; crop your email or
-  licence serial out of anything that shows them.
+- The rules forbid third-party trademarks in the video unless permitted: record the browser in
+  full-screen/kiosk mode so no browser logo or toolbar shows, hide the Windows taskbar, close other
+  windows and tabs, hide desktop icons and notifications. Crop your email or licence serial out of
+  anything that shows them.
+- The footage must show the project functioning on the device it was built for: keep the
+  "RUNNING ON QNX 8.0.0" badge and the QNX terminal (`uname`, `pidin`) in shot.
 
 Narration is about 380 words, roughly 2:35 at a calm pace (about 150 words a minute, our estimate).
 Practise once with a stopwatch.
