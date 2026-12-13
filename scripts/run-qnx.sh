@@ -23,13 +23,13 @@ if [ "$LINK" = fifo ]; then SPEC=fifo:/tmp/lg/serial0; else SPEC=pty:/tmp/lg/ser
 # so the policy can say exactly what each may do (see config/legacyguard.secpol).
 if [ -e /proc/boot/secpol.bin ] || [ -e /dev/secpolgenerate ] || [ -e /data/var/secpol ]; then
     T_LEGACY="on -T lg_legacy_t"; T_GUARD="on -T lg_guard_t"; T_AGENT="on -T lg_agent_t"
-    T_PLUGIN="on -T lg_plugin_alarm_t"
+    T_PLUGIN="on -T lg_plugin_alarm_t"; T_CSV="on -T lg_plugin_csv_t"
 else
-    T_LEGACY=""; T_GUARD=""; T_AGENT=""; T_PLUGIN=""
+    T_LEGACY=""; T_GUARD=""; T_AGENT=""; T_PLUGIN=""; T_CSV=""
 fi
 
 lg_stop() {
-    for p in lg_plugin_alarm lg_agent lg_guard lg_legacy; do slay -f $p >/dev/null 2>&1; done
+    for p in lg_plugin_csv lg_plugin_alarm lg_agent lg_guard lg_legacy; do slay -f $p >/dev/null 2>&1; done
     sleep 1
 }
 
@@ -50,6 +50,9 @@ else
     sleep 1
     $T_AGENT "$BIN/lg_agent" --web "$WEB" --profile "$CONF" --link "$SPEC" > /tmp/lg-agent.log 2>&1 &
     $T_PLUGIN "$BIN/lg_plugin_alarm" > /tmp/lg-plugin-alarm.log 2>&1 &
+    if [ -x "$BIN/lg_plugin_csv" ]; then
+        $T_CSV "$BIN/lg_plugin_csv" > /tmp/lg-plugin-csv.log 2>&1 < /dev/null &
+    fi
 fi
 sleep 1
 

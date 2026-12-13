@@ -348,7 +348,7 @@ int main(int argc, char **argv)
     g_temp = sp_c;
     g_regs[R_SP] = (uint16_t)(int16_t)(sp_c * 10.0);
     g_regs[R_EN] = 1;
-    lg_log(WHO, "simulating a %s, registers %d..%d", g_platelet ? "platelet incubator/agitator" : "plasma freezer",
+    lg_log(WHO, "simulating a %s, registers %d..%d", g_platelet ? "platelet incubator/agitator" : "cold-storage freezer/fridge",
            base, base + 3);
     step_model(0.0);
 

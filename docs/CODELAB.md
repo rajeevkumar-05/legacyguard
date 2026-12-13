@@ -281,9 +281,21 @@ on -T lg_plugin_alarm_t $B/lg_plugin_alarm --out /tmp/lg/c.log --crash-after-ms 
 
 (Full output: [`docs/evidence/04-plugins-secpol.txt`](evidence/04-plugins-secpol.txt).)
 
-**Your turn:** write a second plugin (for example, one that appends the temperature to a CSV every
-10 s), give it uid 1004 (`user4` exists on `mkqnximage` images), add `1004 read csv-export` to
-`access.conf`, add a build rule in the `Makefile`, and start it from `scripts/run-qnx.sh`.
+**Your turn:** write a second plugin that appends the temperature to a CSV file every 10 s. Steps:
+
+1. Write it as its own process (copy the structure of `lg_plugin_alarm.c`: open your file while still
+   root, call `lg_drop_privileges()`, then only ever send `LG_REQ_STATUS`).
+2. Give it its own uid, **1005** (`user5` exists on `mkqnximage` images; 1001-1004 are taken by the
+   guard, agent, alarm plugin and on-site panel), and add `1005 read csv-export` to `config/access.conf`.
+3. Add a build rule to the `Makefile` and start it from `scripts/run-qnx.sh`.
+4. **On a security-policy image**, give it its own type too, or it cannot reach the guard: add
+   `type lg_plugin_csv_t;` and rules mirroring `lg_plugin_alarm_t` (but `setuid:1005`) to
+   `config/legacyguard.secpol`, add the type to `user_root_t`'s `settypeid` list, start it with
+   `on -T lg_plugin_csv_t`, and rebuild the image (`mkqnximage --build`), then deploy again.
+
+Check: `/tmp/lg/export.csv` grows every 10 s, and the dashboard's plugins card lists `csv-export`,
+read-only. A reference solution is in [`plugins/lg_plugin_csv.c`](../plugins/lg_plugin_csv.c)
+(tested on QNX 8.0 on Dec 13).
 
 ## 10b. When the attacker has a valid login (20 min)
 
@@ -359,9 +371,16 @@ The profile's `# sim:` comment starts the matching simulated device; the dashboa
 ("Remote agitator off", "Alarm outside 20.0 … 24.0 °C") from the profile. 110 °C, 25 °C and 19 °C are
 rejected, "agitator off" is rejected, and a back-door change to 18 °C is restored.
 
-**Your turn:** write `config/blood-fridge.conf` for a red-cell refrigerator. Look up the storage range in
-the Red Book chapter for red cells, choose a register map, and run it with `--kind freezer --setpoint 4`
-in its `# sim:` line. A typo in any key stops the guard from starting: that is on purpose.
+**Your turn:** write a profile for a red-cell refrigerator. Look up the storage range in the Red Book
+(red cells are kept at a core temperature of 4 ±2 °C,
+[7.2.1](https://www.jpac.org.uk/guidelines/red-book/chapters/7/7-2/7-2-1/)), choose a register map, and
+put `--kind freezer --setpoint 4 --reg-base N` in its `# sim:` line. The simulated device has 16
+registers, so the four you choose must fit in 0..15 (`--reg-base` 0 to 12); the guard also requires them
+to be within 16 of each other. A typo in any key stops the guard from starting: that is on purpose.
+
+Check: 8 °C and 1 °C are rejected, a 1.5 °C jump is rejected (step), 4.5 °C is accepted, and a back-door
+change to 10 °C is restored. A reference solution is [`config/redcell-fridge.conf`](../config/redcell-fridge.conf)
+(tested on QNX 8.0 on Dec 13).
 
 ## 11. Security policy: let the OS enforce the architecture (30 min)
 

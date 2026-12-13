@@ -123,7 +123,8 @@ legacy/   lg_legacy (simulated legacy freezer controller)
 web/      dashboard (single HTML file, no external dependencies)
 plugins/  example plugin: lg_plugin_alarm (read-only alarm notifier)
 panel/    lg_panel: the on-site confirmation panel (simulated button at the device)
-config/   device profiles (plasma freezer, platelet incubator, vaccine fridge), access table, QNX security policy
+          (plugins/ also holds lg_plugin_csv, the codelab exercise's reference solution)
+config/   device profiles (plasma freezer, platelet incubator, vaccine fridge, red-cell fridge), access table, QNX security policy
 scripts/  run on QNX, deploy, attack replay, host test
 tests/    unit tests (safety envelope, Modbus framing)
 docs/     plan, QNX setup guide, codelab

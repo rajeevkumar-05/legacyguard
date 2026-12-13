@@ -19,7 +19,7 @@ all: qnx
 
 qnx: CC = qcc -Vgcc_nto$(QNX_ARCH)
 qnx: LDLIBS = -lsocket
-qnx: $(BIN)/lg_guard $(BIN)/lg_agent $(BIN)/lg_legacy $(BIN)/lg_plugin_alarm $(BIN)/lg_panel
+qnx: $(BIN)/lg_guard $(BIN)/lg_agent $(BIN)/lg_legacy $(BIN)/lg_plugin_alarm $(BIN)/lg_plugin_csv $(BIN)/lg_panel
 
 $(BIN)/lg_guard: guard/lg_guard.c guard/envelope.c $(SRC_COMMON) | $(BIN)
 	$(CC) $(CFLAGS_COMMON) -o $@ $^ $(LDLIBS)
@@ -29,11 +29,13 @@ $(BIN)/lg_legacy: legacy/lg_legacy.c $(SRC_COMMON) | $(BIN)
 	$(CC) $(CFLAGS_COMMON) -o $@ $^ $(LDLIBS)
 $(BIN)/lg_plugin_alarm: plugins/lg_plugin_alarm.c $(SRC_COMMON) | $(BIN)
 	$(CC) $(CFLAGS_COMMON) -o $@ $^ $(LDLIBS)
+$(BIN)/lg_plugin_csv: plugins/lg_plugin_csv.c $(SRC_COMMON) | $(BIN)
+	$(CC) $(CFLAGS_COMMON) -o $@ $^ $(LDLIBS)
 $(BIN)/lg_panel: panel/lg_panel.c $(SRC_COMMON) | $(BIN)
 	$(CC) $(CFLAGS_COMMON) -o $@ $^ $(LDLIBS)
 
 # ---- host (Linux) test build: NOT the submission, only for testing logic ----
-host: $(HOST)/lg_guard $(HOST)/lg_agent $(HOST)/lg_legacy $(HOST)/lg_plugin_alarm $(HOST)/lg_panel $(HOST)/test_envelope $(HOST)/test_modbus
+host: $(HOST)/lg_guard $(HOST)/lg_agent $(HOST)/lg_legacy $(HOST)/lg_plugin_alarm $(HOST)/lg_plugin_csv $(HOST)/lg_panel $(HOST)/test_envelope $(HOST)/test_modbus
 
 $(HOST)/lg_guard: guard/lg_guard.c guard/envelope.c $(SRC_COMMON) | $(HOST)
 	cc $(CFLAGS_COMMON) -o $@ $^ -lpthread
@@ -42,6 +44,8 @@ $(HOST)/lg_agent: agent/lg_agent.c guard/envelope.c $(SRC_COMMON) | $(HOST)
 $(HOST)/lg_legacy: legacy/lg_legacy.c $(SRC_COMMON) | $(HOST)
 	cc $(CFLAGS_COMMON) -o $@ $^ -lpthread
 $(HOST)/lg_plugin_alarm: plugins/lg_plugin_alarm.c $(SRC_COMMON) | $(HOST)
+	cc $(CFLAGS_COMMON) -o $@ $^ -lpthread
+$(HOST)/lg_plugin_csv: plugins/lg_plugin_csv.c $(SRC_COMMON) | $(HOST)
 	cc $(CFLAGS_COMMON) -o $@ $^ -lpthread
 $(HOST)/lg_panel: panel/lg_panel.c $(SRC_COMMON) | $(HOST)
 	cc $(CFLAGS_COMMON) -o $@ $^ -lpthread

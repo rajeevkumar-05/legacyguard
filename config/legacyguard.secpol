@@ -50,6 +50,7 @@ type lg_guard_t;
 type lg_legacy_t;
 type lg_plugin_alarm_t;
 type lg_panel_t;
+type lg_plugin_csv_t;
 type mqueue_t;
 type mqueue_t__run;
 type pci_server_t;
@@ -382,6 +383,21 @@ allow lg_plugin_alarm_t self:ability {
     channel_connect:devb_t
 };
 
+# === Rules for type lg_plugin_csv_t ============
+# LegacyGuard: written by hand for the second plugin (codelab exercise), mirroring
+# lg_plugin_alarm_t: talk to the guard only; open its file as root at start-up.
+allow lg_plugin_csv_t self:ability {
+    nonroot
+    channel_connect:lg_guard_t
+};
+allow lg_plugin_csv_t self:ability {
+    setuid:1005
+    setgid:0,1005
+    prot_exec
+    map_fixed
+    channel_connect:devb_t
+};
+
 # === Rules for type lg_panel_t ============
 # LegacyGuard: written by hand (added after the policy was generated), mirroring
 # lg_plugin_alarm_t. The on-site panel may only talk to the guard; it starts as
@@ -568,7 +584,7 @@ allow user_root_t self:ability {
     map_fixed
     xprocess_query:20-22,24-25,29-30,33-34,37-38,43-44,47-48,1001-1003
     channel_connect:slogger_t,devb_t,random_t,pipe_t,devc_pty_t,io_sock_t
-    settypeid:lg_legacy_t,lg_guard_t,lg_agent_t,lg_plugin_alarm_t,lg_panel_t
+    settypeid:lg_legacy_t,lg_guard_t,lg_agent_t,lg_plugin_alarm_t,lg_panel_t,lg_plugin_csv_t
 };
 allow user_root_t self:ability {
     gain_priv:channel_connect
