@@ -1,0 +1,50 @@
+Real-device path (codelab step 17) on QNX 8.0 (QEMU), Dec 14 2026.
+
+There is no real hardware here: our simulator plays the "real" device on a serial-style port
+(/tmp/sim0, a pseudo-terminal), answering Modbus address 17. The test profile is plasma.conf with
+"# sim: none", "# link: serial:/tmp/sim0:9600:8N1" and "modbus_address = 17". Test script:
+deploy, start the stand-in device, run-qnx.sh with that profile, then the checks below.
+
+Secured image (secpol=secure): 13 passed, 0 failed (result lines only, as printed):
+PASS  run-qnx: real device, no simulator started
+PASS  port: owner kept, policy protects it (secured image)
+PASS  no lg_legacy process
+PASS  guard talks to the device at address 17
+PASS  dashboard reads the device setpoint -30.0
+PASS  110 rejected
+PASS  -32 accepted
+PASS  the device really changed (its log)
+PASS  attack 3: hacked agent cannot open the port
+PASS  unprotected mode refused on a real device
+PASS  a link line without '# sim: none' is refused
+PASS  wrong Modbus address: guard says the device does not answer
+PASS  plasma demo back
+
+Plain image (no policy), unedited output:
+== plain image at 192.168.122.156
+# sim: none
+# link: serial:/tmp/sim0:9600:8N1
+modbus_address = 17
+Deployed to root@192.168.122.156:/data/legacyguard (running LegacyGuard programs were stopped). Start it on the target:  sh /data/legacyguard/scripts/run-qnx.sh
+-- fake device:
+2026-12-14T17:25:46Z [legacy] simulating a cold-storage freezer/fridge, registers 0..3
+2026-12-14T17:25:46Z [legacy] serial link ready: /tmp/sim0 -> /dev/ttyp0 (mode 0600, owner uid 0)
+== REAL device on /tmp/sim0 (no simulator): giving the port to the guard alone
+crw-------  1 user1 root 5,   0 2026-12-14 17:25 /tmp/sim0
+== starting lg_guard (uid 1001), lg_agent (uid 1002), plugin lg_plugin_alarm (uid 1003)
+== processes (pid, thread, name, uid, priority+policy, state):
+     pid tid name                      uid prio STATE         
+ 1200151   1 lg_guard                 1001  10f RECEIVE       
+PASS  run-qnx: real device, no simulator started
+PASS  port given to the guard alone (crw------- user1)
+PASS  no lg_legacy process
+PASS  guard talks to the device at address 17
+PASS  dashboard reads the device setpoint -30.0
+PASS  110 rejected
+PASS  -32 accepted
+PASS  the device really changed (its log)
+PASS  attack 3: hacked agent cannot open the port (Permission denied)
+PASS  unprotected mode refused on a real device
+PASS  a link line without '# sim: none' is refused
+PASS  wrong Modbus address: guard says the device does not answer
+== 12 passed, 0 failed

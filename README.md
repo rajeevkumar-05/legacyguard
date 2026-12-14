@@ -96,6 +96,11 @@ because it came from an *authorised* tool. What was missing was something that k
     [UK Red Book 7.4.1](https://www.jpac.org.uk/guidelines/red-book/chapters/7/7-4/7-4-1/), registers
     10..13, alarms on both sides, an agitator that must keep running) run on the **same binaries**:
     `CONF=/data/legacyguard/config/platelet.conf sh run-qnx.sh`.
+11. **Your own device on a real serial port.** A profile with `# sim: none`, a `# link:` line such as
+    `serial:/dev/ser1:9600:8N1` and `modbus_address = 17` makes the guard talk to a real controller
+    instead of the simulator; `run-qnx.sh` gives the port to the guard alone and refuses "unprotected" mode.
+    Codelab [step 17](docs/CODELAB.md#17-revive-your-own-device-connect-real-hardware). *Tested on QNX 8.0
+    with our simulator on a serial-style port; not yet tested with real hardware.*
 
 ## Where QNX is used (for reviewers)
 
@@ -208,7 +213,7 @@ and forwards ports 8080 and 5020 so that `http://localhost:8080/` works in a Win
 | 32 | Pump profile, no guard: 110 bar | Obeyed; line pressure rises past the 6 bar alarm | verified Dec 13 |
 | 33 | Codelab challenge checker on a correct greenhouse profile (L/min), a wrong one, one with a typo | 16/16 PASS; 9 FAIL; guard refuses to start and the checker names the line | verified Dec 13 (our profile is not in the repository) |
 
-Unit tests: `make host-test` on a Linux host (55 checks: 47 safety envelope, change budget, confirmation zone, device profiles and units; 8 Modbus framing; verified Dec 13 with GCC 13.3, no warnings). The envelope tests also run on the QNX target (compiled with `qcc`).
+Unit tests: `make host-test` on a Linux host (64 checks: 51 safety envelope, change budget, confirmation zone, device profiles, units and Modbus address; 13 Modbus framing and serial-port settings; verified Dec 14 with GCC 13.3, no warnings). The envelope tests also run on the QNX target (compiled with `qcc`).
 
 ## Testing on a non-QNX host (development only)
 
@@ -221,7 +226,10 @@ The submission is the QNX build above.
 - The legacy devices are **simulated**, with **time-accelerated** models. The pump and the codelab's
   greenhouse controller are **fictional** examples with illustrative numbers. The guardian is real code
   running on QNX 8.0.
-- LegacyGuard speaks **Modbus RTU** only. Devices with other protocols need their own adapter code.
+- LegacyGuard speaks **Modbus RTU** only (function 03 reads, 06 writes, values in tenths). Devices with other
+  protocols or encodings need their own adapter code.
+- **Real serial ports are supported but not yet tested with real hardware** (codelab step 17): we tested the
+  real-device path on QNX 8.0 with our simulator on a serial-style port, at Modbus address 17, 9600 baud, 8N1.
 - In a real deployment, the cable between guard and device must be physically protected; a gateway cannot
   secure the legacy link by itself
    (Menth et al., ARES 2026; the authors' PDF link, https://atlas.cs.uni-tuebingen.de/~menth/papers/Menth26i.pdf, was unreachable when we checked on Dec 13 and 14).

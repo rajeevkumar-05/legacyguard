@@ -6,6 +6,11 @@
 #   ./run-qnx.sh stop
 #
 # LINK=fifo ./run-qnx.sh    use a FIFO pair if pseudo-terminals are unavailable
+#
+# A REAL device (codelab step 17): its profile says "# sim: none" and names the serial
+# port in a "# link:" line, e.g.  # link: serial:/dev/ser1:9600:8N1
+# (DEVICE_LINK=serial:... overrides it). No simulator is started, the port is given to
+# the guard alone (owner uid 1001, mode 0600), and "unprotected" mode is refused.
 DIR=$(cd "$(dirname "$0")/.." && pwd)
 BIN=${BIN:-$DIR/bin}
 WEB=${WEB:-$DIR/web}
@@ -17,6 +22,18 @@ SIM=$(sed -n 's/^# sim: //p' "$CONF" | head -1)
 ACCESS=${ACCESS:-$DIR/config/access.conf}
 LINK=${LINK:-pty}
 if [ "$LINK" = fifo ]; then SPEC=fifo:/tmp/lg/serial0; else SPEC=pty:/tmp/lg/serial0; fi
+DEVICE_LINK=${DEVICE_LINK:-$(sed -n 's/^# link: //p' "$CONF" | head -1)}
+REAL=0
+if [ "$SIM" = none ]; then
+    REAL=1
+    case "$DEVICE_LINK" in
+        serial:/*) SPEC=$DEVICE_LINK ;;
+        *) echo "run-qnx.sh: '# sim: none' needs a '# link: serial:/dev/serN[:baud[:format]]' line in $CONF"; exit 1 ;;
+    esac
+    PORT=$(echo "$DEVICE_LINK" | sed 's/^serial://; s/:.*//')
+elif [ -n "$DEVICE_LINK" ]; then
+    echo "run-qnx.sh: $CONF names a real device link but no '# sim: none' line; refusing to guess"; exit 1
+fi
 
 # When QNX security policies are in use (image built with mkqnximage --secpol=open
 # or --secpol=secure), start every LegacyGuard process with its own security type,
@@ -37,9 +54,25 @@ lg_stop
 [ "$1" = stop ] && exit 0
 rm -rf /tmp/lg && mkdir -p /tmp/lg
 
-echo "== starting simulated legacy freezer controller"
-$T_LEGACY "$BIN/lg_legacy" --link "$LINK" $SIM > /tmp/lg-legacy.log 2>&1 &
-sleep 1
+if [ $REAL = 1 ]; then
+    [ "$1" = unprotected ] && { echo "run-qnx.sh: unprotected mode is only for the simulator, never a real device"; exit 1; }
+    echo "== REAL device on $PORT (no simulator): giving the port to the guard alone"
+    # Plain image: file permissions keep every other process off the port. On a secured
+    # image even root may not change the owner; there the security policy does that job
+    # (the agent and plugins have no rule to reach the serial driver).
+    if ! { chown 1001 "$PORT" && chmod 600 "$PORT"; } 2>/dev/null; then
+        if [ -n "$T_GUARD" ]; then
+            echo "   (owner unchanged: on this secured image the security policy protects the port)"
+        else
+            echo "run-qnx.sh: cannot give $PORT to the guard (uid 1001, mode 0600)"; exit 1
+        fi
+    fi
+    ls -lL "$PORT"
+else
+    echo "== starting simulated legacy device controller"
+    $T_LEGACY "$BIN/lg_legacy" --link "$LINK" $SIM > /tmp/lg-legacy.log 2>&1 &
+    sleep 1
+fi
 
 if [ "$1" = unprotected ]; then
     echo "== UNPROTECTED: agent writes straight to the device (no LegacyGuard)"

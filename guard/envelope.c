@@ -22,6 +22,7 @@ void lg_envelope_defaults(lg_envelope *e)
     e->reg_running = 3;
     e->reg_first = 0;
     e->reg_count = 4;
+    e->modbus_address = 1;       /* LG_MB_SLAVE_ID, what the simulator answers to */
     e->low_alarm_enabled = 0;
     e->sp_min_x10 = -400;        /* -40.0 degC                           */
     e->sp_max_x10 = -250;        /* -25.0 degC: FFP core-temp requirement */
@@ -146,6 +147,15 @@ int lg_envelope_load(lg_envelope *e, const char *path)
             rc = set_reg(&e->reg_measure, v);
         } else if (strcmp(k, "reg_running") == 0) {
             rc = set_reg(&e->reg_running, v);
+        } else if (strcmp(k, "modbus_address") == 0) {
+            uint16_t ad = 0;
+            rc = set_reg(&ad, v);
+            if (rc == 0 && (ad < 1 || ad > 247)) {
+                rc = -1;     /* 0 is broadcast, 248-255 are reserved */
+            }
+            if (rc == 0) {
+                e->modbus_address = (uint8_t)ad;
+            }
         } else if (key_is(k, "alarm_low", "alarm_low_c")) {
             rc = set_c10(&e->alarm_low_x10, v);
             e->low_alarm_enabled = (rc == 0);

@@ -140,7 +140,7 @@ static void fmt_v(char *buf, size_t n, int x10)
 /* Write an approved setpoint to the device and remember it. Called with g_mu held. */
 static int apply_setpoint(int sp, int remote, const char *who)
 {
-    if (lg_mb_write(&g_link, LG_MB_SLAVE_ID, g_env.reg_setpoint, (uint16_t)(int16_t)sp,
+    if (lg_mb_write(&g_link, g_env.modbus_address, g_env.reg_setpoint, (uint16_t)(int16_t)sp,
                     IO_TIMEOUT_MS) != 0) {
         return -1;
     }
@@ -165,7 +165,7 @@ static void poll_device(void)
 {
     uint16_t r[16];
     uint64_t t0 = lg_now_us();
-    int ok = lg_mb_read(&g_link, LG_MB_SLAVE_ID, g_env.reg_first, g_env.reg_count, r,
+    int ok = lg_mb_read(&g_link, g_env.modbus_address, g_env.reg_first, g_env.reg_count, r,
                         IO_TIMEOUT_MS) == 0;
     g_st.last_poll_us = (uint32_t)(lg_now_us() - t0);
     char a[24], b[24];
@@ -197,7 +197,7 @@ static void poll_device(void)
         if (lg_env_in_range(&g_env, dev_sp) && !lg_env_needs_confirm(&g_env, dev_sp)) {
             audit("LOCAL", "setpoint changed outside LegacyGuard to %s (inside envelope): adopted", a);
             g_est.approved_sp_x10 = dev_sp;
-        } else if (lg_mb_write(&g_link, LG_MB_SLAVE_ID, g_env.reg_setpoint,
+        } else if (lg_mb_write(&g_link, g_env.modbus_address, g_env.reg_setpoint,
                                (uint16_t)(int16_t)g_est.approved_sp_x10, IO_TIMEOUT_MS) == 0) {
             g_st.tamper_restores++;
             g_st.device_setpoint_x10 = (int16_t)g_est.approved_sp_x10;
@@ -209,7 +209,7 @@ static void poll_device(void)
         }
     }
     if (!g_st.compressor_enable && !g_env.allow_remote_off) {
-        if (lg_mb_write(&g_link, LG_MB_SLAVE_ID, g_env.reg_actuator, 1, IO_TIMEOUT_MS) == 0) {
+        if (lg_mb_write(&g_link, g_env.modbus_address, g_env.reg_actuator, 1, IO_TIMEOUT_MS) == 0) {
             g_st.tamper_restores++;
             g_st.compressor_enable = 1;
             audit("TAMPER", "%s was disabled behind the guard: re-enabled", g_env.actuator_name);
@@ -621,7 +621,7 @@ static void handle(const lg_request *req, lg_reply *rep, int client_uid)
             g_st.rejected++;
             audit("REJECT", "%s %s requested by %s: %s", g_env.actuator_name, on ? "ON" : "OFF",
                   origin, rep->reason);
-        } else if (lg_mb_write(&g_link, LG_MB_SLAVE_ID, g_env.reg_actuator, (uint16_t)on,
+        } else if (lg_mb_write(&g_link, g_env.modbus_address, g_env.reg_actuator, (uint16_t)on,
                                IO_TIMEOUT_MS) != 0) {
             rep->result = LG_RESULT_DEVICE;
             snprintf(rep->reason, sizeof rep->reason, "device did not acknowledge the write");
@@ -749,7 +749,7 @@ int main(int argc, char **argv)
     /* Learn the device's current state, and fix it if it is already unsafe. */
     uint16_t r[16];
     int tries = 0;
-    while (lg_mb_read(&g_link, LG_MB_SLAVE_ID, g_env.reg_first, g_env.reg_count, r,
+    while (lg_mb_read(&g_link, g_env.modbus_address, g_env.reg_first, g_env.reg_count, r,
                       IO_TIMEOUT_MS) != 0) {
         if (++tries == 20) {
             lg_log(WHO, "legacy device does not answer on %s", link_spec);
@@ -765,7 +765,7 @@ int main(int argc, char **argv)
     } else {
         int fix = sp < g_env.sp_min_x10 ? g_env.sp_min_x10 : g_env.sp_max_x10;
         fmt_v(b, sizeof b, fix);
-        if (lg_mb_write(&g_link, LG_MB_SLAVE_ID, g_env.reg_setpoint, (uint16_t)(int16_t)fix,
+        if (lg_mb_write(&g_link, g_env.modbus_address, g_env.reg_setpoint, (uint16_t)(int16_t)fix,
                         IO_TIMEOUT_MS) == 0) {
             audit("TAMPER", "at start-up the device setpoint was %s (unsafe): set to %s", a, b);
             g_est.approved_sp_x10 = fix;

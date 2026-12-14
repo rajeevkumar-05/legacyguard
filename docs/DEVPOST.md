@@ -52,11 +52,14 @@ warm it past -25 °C.
   uid from the QNX kernel and grants read-only or request access.
 - **One guard, many devices:** a device profile describes the machine. The same binaries protect a plasma
   freezer, a platelet incubator/agitator (20-24 °C, [UK Red Book 7.4.1](https://www.jpac.org.uk/guidelines/red-book/chapters/7/7-4/7-4-1/))
-  and a (fictional) water pump in bar: only the profile changes.
+  and a (fictional) water pump in bar: only the profile changes. For a real old controller, the profile
+  also names its serial port and Modbus address (`# link: serial:/dev/ser1:9600:8N1`); this path is tested
+  on QNX with our simulator on a serial-style port, not yet with real hardware.
 - **A codelab that teaches the method, not just the app:** 8 levels from "can this old device be saved
   in software?" through QNX message passing (readers write their own server and client) to security
-  policies; checks with hidden answers in every level; and a final challenge, a greenhouse controller
-  protected from its spec sheet alone, that a script tests on QNX. An interactive companion page adds
+  policies; checks with hidden answers in every level; a final challenge, a greenhouse controller
+  protected from its spec sheet alone, that a script tests on QNX; and a last step for connecting your own
+  device on a real serial port. An interactive companion page adds
   quizzes, progress badges and browser labs, each clearly marked as a simulation.
 - **Fail-safe and audited:** the guard is never in the cooling loop; if it stops, the device keeps
   cooling and remote changes are refused. Every decision is logged.
@@ -83,7 +86,7 @@ warm it past -25 °C.
 
 **Proof it runs on QNX 8.0:** `docs/evidence/` holds unedited terminal transcripts from the target
 (`qcc` build, `uname`, `pidin`, every attack, plugins and policy tests) and dashboard screenshots. The
-full regression (48 checks) and all 55 unit checks pass on the target.
+full regression (48 checks) and all 64 unit checks pass.
 
 ## Challenges we ran into
 
@@ -127,7 +130,7 @@ Step-by-step setup on Windows 11 (WSL2 + QEMU): `docs/QNX_SETUP.md`; one-command
 
 The legacy device is simulated with a time-accelerated thermal model; timing measured in a VM is
 indicative only; the plasma freezer and platelet incubator profiles follow
-real storage rules, but the pump is fictional; only Modbus RTU is supported; the demo image keeps `mkqnximage`'s default passwords; root is trusted.
+real storage rules, but the pump is fictional; only Modbus RTU is supported; real serial ports are supported but not yet tested with real hardware; the demo image keeps `mkqnximage`'s default passwords; root is trusted.
 
 ## Built with
 

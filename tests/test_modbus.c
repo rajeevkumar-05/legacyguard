@@ -1,5 +1,6 @@
 /* Unit tests for the Modbus RTU framing used on the device link. */
 #include "../common/modbus.h"
+#include "../common/lg_link.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -42,6 +43,22 @@ int main(void)
     n = mb_build_read(req, 7, 0, 1);
     CHECK(mb_slave_handle(req, n, 1, regs, 4, wr, NULL, NULL, resp) == 0,
           "a frame for another slave id is ignored");
+
+    /* real serial ports: "serial:<path>[:<baud>[:<format>]]" */
+    char path[64], fmt[4];
+    long baud = 0;
+    CHECK(lg_link_parse_serial("serial:/dev/ser1", path, sizeof path, &baud, fmt) == 0 &&
+              strcmp(path, "/dev/ser1") == 0 && baud == 19200 && strcmp(fmt, "8E1") == 0,
+          "serial:/dev/ser1 uses the Modbus defaults 19200 baud, 8E1");
+    CHECK(lg_link_parse_serial("serial:/dev/ser2:9600:8N1", path, sizeof path, &baud, fmt) == 0 &&
+              strcmp(path, "/dev/ser2") == 0 && baud == 9600 && strcmp(fmt, "8N1") == 0,
+          "serial:/dev/ser2:9600:8N1 is parsed");
+    CHECK(lg_link_parse_serial("serial:/dev/ser1:9601", path, sizeof path, &baud, fmt) != 0,
+          "an unsupported baud rate is an error");
+    CHECK(lg_link_parse_serial("serial:/dev/ser1:9600:8X1", path, sizeof path, &baud, fmt) != 0,
+          "an unknown parity is an error");
+    CHECK(lg_link_parse_serial("serial:dev/ser1", path, sizeof path, &baud, fmt) != 0,
+          "a relative port path is an error");
 
     printf("\n%s (%d failure%s)\n", fails ? "FAILED" : "ALL PASSED", fails, fails == 1 ? "" : "s");
     return fails ? 1 : 0;

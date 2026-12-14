@@ -299,7 +299,7 @@ static void usage(void)
     fprintf(stderr,
             "usage: lg_legacy [--link pty|fifo] [--path P] [--owner-uid N] [--no-chown]\n"
             "                 [--setpoint C] [--speed X] [--maint-port N] [--kind freezer|platelet|pump]\n"
-            "                 [--reg-base N] [--unit U]\n"
+            "                 [--reg-base N] [--unit U] [--address N]\n"
             "  --link      serial link type (default pty)\n"
             "  --path      pty symlink or fifo prefix (default " LG_RUN_DIR "/serial0)\n"
             "  --owner-uid uid that will own the link: the guard (default %d)\n"
@@ -309,7 +309,8 @@ static void usage(void)
             "  --maint-port vendor maintenance port, 0 = off (default 5020)\n"
             "  --kind      device to simulate (default freezer)\n"
             "  --reg-base  address of the first of its 4 registers (default 0, max 12)\n"
-            "  --unit      unit for the simulator's log (default C; bar for --kind pump)\n",
+            "  --unit      unit for the simulator's log (default C; bar for --kind pump)\n"
+            "  --address   Modbus slave address to answer to, 1-247 (default 1)\n",
             LG_GUARD_UID);
 }
 
@@ -318,10 +319,16 @@ int main(int argc, char **argv)
     const char *link_type = "pty", *path = LG_RUN_DIR "/serial0";
     int owner = LG_GUARD_UID, do_chown = 1, maint_port = 5020;
     double sp_c = -1000.0; /* = default for the kind */
-    int base = 0, unit_set = 0;
+    int base = 0, unit_set = 0, address = LG_MB_SLAVE_ID;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--link") == 0 && i + 1 < argc) {
             link_type = argv[++i];
+        } else if (strcmp(argv[i], "--address") == 0 && i + 1 < argc) {
+            address = atoi(argv[++i]);
+            if (address < 1 || address > 247) {
+                usage();
+                return 2;
+            }
         } else if (strcmp(argv[i], "--path") == 0 && i + 1 < argc) {
             path = argv[++i];
         } else if (strcmp(argv[i], "--owner-uid") == 0 && i + 1 < argc) {
@@ -412,7 +419,7 @@ int main(int argc, char **argv)
             /* requests are always 8 bytes (FC 03 / FC 06); resync on garbage */
             while (have >= 8) {
                 uint8_t resp[MB_MAX_FRAME];
-                size_t n = mb_slave_handle(buf, 8, LG_MB_SLAVE_ID, g_regs, SIM_REGS,
+                size_t n = mb_slave_handle(buf, 8, (uint8_t)address, g_regs, SIM_REGS,
                                            g_writable, on_write, (void *)"serial link", resp);
                 if (n > 0) {
                     (void)!write(d.wr, resp, n);

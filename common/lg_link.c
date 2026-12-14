@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <termios.h>
 #include <unistd.h>
@@ -28,6 +29,100 @@ int lg_tty_raw(int fd)
     return tcsetattr(fd, TCSANOW, &t);
 }
 
+static const struct { long baud; speed_t sp; } k_bauds[] = {
+    { 1200, B1200 }, { 2400, B2400 }, { 4800, B4800 }, { 9600, B9600 },
+    { 19200, B19200 }, { 38400, B38400 }, { 57600, B57600 }, { 115200, B115200 },
+};
+
+int lg_link_parse_serial(const char *spec, char *path, size_t path_n, long *baud, char fmt[4])
+{
+    if (strncmp(spec, "serial:", 7) != 0) {
+        return -EINVAL;
+    }
+    const char *p = spec + 7;
+    const char *c1 = strchr(p, ':');
+    size_t plen = c1 ? (size_t)(c1 - p) : strlen(p);
+    if (plen == 0 || plen >= path_n || p[0] != '/') {
+        return -EINVAL;
+    }
+    memcpy(path, p, plen);
+    path[plen] = '\0';
+    *baud = 19200;               /* Modbus serial-line defaults */
+    snprintf(fmt, 4, "8E1");
+    if (c1 == NULL) {
+        return 0;
+    }
+    char *end = NULL;
+    long b = strtol(c1 + 1, &end, 10);
+    int known = 0;
+    for (size_t i = 0; i < sizeof k_bauds / sizeof k_bauds[0]; i++) {
+        known |= k_bauds[i].baud == b;
+    }
+    if (end == c1 + 1 || !known || (*end != '\0' && *end != ':')) {
+        return -EINVAL;
+    }
+    *baud = b;
+    if (*end == ':') {
+        const char *f = end + 1;
+        if (strlen(f) != 3 || (f[0] != '7' && f[0] != '8') ||
+            (f[1] != 'N' && f[1] != 'E' && f[1] != 'O') || (f[2] != '1' && f[2] != '2')) {
+            return -EINVAL;
+        }
+        memcpy(fmt, f, 3);
+        fmt[3] = '\0';
+    }
+    return 0;
+}
+
+static int open_serial(lg_link *l, const char *spec)
+{
+    char path[200], fmt[4];
+    long baud;
+    if (lg_link_parse_serial(spec, path, sizeof path, &baud, fmt) != 0) {
+        return -EINVAL;
+    }
+    /* O_NONBLOCK so open() never waits for a modem carrier; cleared again below */
+    int fd = open(path, O_RDWR | O_NOCTTY | O_NONBLOCK);
+    if (fd < 0) {
+        return -errno;
+    }
+    int fl = fcntl(fd, F_GETFL);
+    if (fl >= 0) {
+        (void)fcntl(fd, F_SETFL, fl & ~O_NONBLOCK);
+    }
+    struct termios t;
+    speed_t sp = B19200;
+    for (size_t i = 0; i < sizeof k_bauds / sizeof k_bauds[0]; i++) {
+        if (k_bauds[i].baud == baud) {
+            sp = k_bauds[i].sp;
+        }
+    }
+    if (lg_tty_raw(fd) != 0 || tcgetattr(fd, &t) != 0) {
+        int e = errno;
+        close(fd);
+        return -e;
+    }
+    t.c_cflag &= (tcflag_t) ~(CSIZE | PARENB | PARODD | CSTOPB);
+    t.c_cflag |= (tcflag_t)((fmt[0] == '7' ? CS7 : CS8) | CLOCAL | CREAD);
+    if (fmt[1] != 'N') {
+        t.c_cflag |= PARENB;
+    }
+    if (fmt[1] == 'O') {
+        t.c_cflag |= PARODD;
+    }
+    if (fmt[2] == '2') {
+        t.c_cflag |= CSTOPB;
+    }
+    if (cfsetispeed(&t, sp) != 0 || cfsetospeed(&t, sp) != 0 || tcsetattr(fd, TCSANOW, &t) != 0) {
+        int e = errno;
+        close(fd);
+        return -e;
+    }
+    (void)tcflush(fd, TCIOFLUSH);
+    l->rd_fd = l->wr_fd = fd;
+    return 0;
+}
+
 int lg_link_open(lg_link *l, const char *spec)
 {
     memset(l, 0, sizeof *l);
@@ -42,6 +137,9 @@ int lg_link_open(lg_link *l, const char *spec)
         (void)lg_tty_raw(fd);
         l->rd_fd = l->wr_fd = fd;
         return 0;
+    }
+    if (strncmp(spec, "serial:", 7) == 0) {
+        return open_serial(l, spec);
     }
     if (strncmp(spec, "fifo:", 5) == 0) {
         char rx[300], tx[300];

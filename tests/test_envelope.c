@@ -177,6 +177,25 @@ int main(void)
     fclose(f);
     lg_envelope_defaults(&v);
     CHECK(lg_envelope_load(&v, "/tmp/lg_test_env.conf") == 1, "a unit longer than 7 characters is an error");
+
+    /* real devices: the Modbus address is part of the profile */
+    lg_envelope_defaults(&v);
+    CHECK(v.modbus_address == 1, "the Modbus address defaults to 1 (what the simulator answers to)");
+    f = fopen("/tmp/lg_test_env.conf", "w");
+    fprintf(f, "modbus_address = 17\n");
+    fclose(f);
+    CHECK(lg_envelope_load(&v, "/tmp/lg_test_env.conf") == 0 && v.modbus_address == 17,
+          "modbus_address = 17 is read from the profile");
+    f = fopen("/tmp/lg_test_env.conf", "w");
+    fprintf(f, "modbus_address = 0\n");
+    fclose(f);
+    lg_envelope_defaults(&v);
+    CHECK(lg_envelope_load(&v, "/tmp/lg_test_env.conf") == 1, "address 0 (broadcast) is an error");
+    f = fopen("/tmp/lg_test_env.conf", "w");
+    fprintf(f, "modbus_address = 248\n");
+    fclose(f);
+    lg_envelope_defaults(&v);
+    CHECK(lg_envelope_load(&v, "/tmp/lg_test_env.conf") == 1, "address 248 (reserved) is an error");
     remove("/tmp/lg_test_env.conf");
 
     printf("\n%s (%d failure%s)\n", fails ? "FAILED" : "ALL PASSED", fails, fails == 1 ? "" : "s");

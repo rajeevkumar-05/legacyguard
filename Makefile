@@ -51,8 +51,8 @@ $(HOST)/lg_panel: panel/lg_panel.c $(SRC_COMMON) | $(HOST)
 	cc $(CFLAGS_COMMON) -o $@ $^ -lpthread
 $(HOST)/test_envelope: tests/test_envelope.c guard/envelope.c common/lg_common.c | $(HOST)
 	cc $(CFLAGS_COMMON) -o $@ $^ -lpthread
-$(HOST)/test_modbus: tests/test_modbus.c common/modbus.c | $(HOST)
-	cc $(CFLAGS_COMMON) -o $@ $^
+$(HOST)/test_modbus: tests/test_modbus.c common/modbus.c common/lg_link.c common/lg_common.c | $(HOST)
+	cc $(CFLAGS_COMMON) -o $@ $^ -lpthread
 
 host-test: host
 	$(HOST)/test_envelope

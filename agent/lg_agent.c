@@ -184,7 +184,7 @@ static int direct_write(uint16_t reg, uint16_t value, char *err, size_t n)
         snprintf(err, n, "cannot open device link: %s", strerror(-rc));
         return -1;
     }
-    rc = lg_mb_write(&l, LG_MB_SLAVE_ID, reg, value, 300);
+    rc = lg_mb_write(&l, g_prof.modbus_address, reg, value, 300);
     lg_link_close(&l);
     if (rc != 0) {
         snprintf(err, n, "device did not acknowledge");
@@ -440,7 +440,7 @@ static void api_attack_direct(int c, const char *path, const char *link_spec)
         lg_log(WHO, "ATTACK BLOCKED BY OS: %s", why);
         add_result_json(&b, 0, LG_BLOCKED_BY, why, "agent -X-> device");
     } else {
-        int ok = lg_mb_write(&l, LG_MB_SLAVE_ID, g_prof.reg_setpoint, (uint16_t)(int16_t)x10, 300) == 0;
+        int ok = lg_mb_write(&l, g_prof.modbus_address, g_prof.reg_setpoint, (uint16_t)(int16_t)x10, 300) == 0;
         lg_link_close(&l);
         add_result_json(&b, ok, ok ? "WRITTEN" : "ERROR",
                         ok ? "the agent could reach the device directly: nothing stopped it"

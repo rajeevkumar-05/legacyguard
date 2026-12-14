@@ -42,7 +42,7 @@ undoes tampering. Then you harden it with QNX's own security features.
 
 ### The learning path
 
-The 18 steps are grouped into **8 levels and a final challenge**. Each level starts with its goal and
+The 19 steps are grouped into **8 levels, a final challenge and a last step for real hardware**. Each level starts with its goal and
 ends with a short **check**: questions with hidden answers. Try them before you look. *(Times are our
 estimates.)*
 
@@ -57,9 +57,10 @@ estimates.)*
 | [6](#level-6--any-device-any-attacker) | Stolen logins; describing any device as a profile | A pump in bar, then your own profile, same binaries | 12-13 | 45 min + exercise |
 | [7](#level-7--let-the-os-enforce-it) | QNX security policies | A policy that refuses what the design forbids | 14-15 | 45 min |
 | [★](#16-final-challenge-revive-a-greenhouse-controller) | Everything together | A device from its spec sheet, checked automatically on QNX | 16 | 45-60 min |
+| [→](#17-revive-your-own-device-connect-real-hardware) | From simulator to hardware | Your own old controller on a real serial port *(not yet tested with real hardware)* | 17 | varies |
 
 Every command and output below was run on QNX SDP 8.0.5 and a QNX 8.0 QEMU target on Dec 12-13, 2026.
-If something goes wrong, see [step 18: Troubleshooting](#18-troubleshooting).
+If something goes wrong, see [step 19: Troubleshooting](#19-troubleshooting).
 
 **Get the code.** Everything this codelab refers to is in one public repository:
 <https://github.com/rajeevkumar-05/legacyguard> (MIT licence). You will clone it in step 2. File names
@@ -247,7 +248,7 @@ What these do: `mkqnximage` builds a QNX 8.0 disk image for QEMU; `check-net` le
 the virtual network that libvirt creates inside Ubuntu; `--run=-h` boots it *headless* (no window: its
 console goes to `output/qemu.out`). `virbr0`'s DHCP server (`dnsmasq`) gives the VM an address and logs
 it in `virbr0.status`. **Write that address down: every `<target-ip>` below means it.** If `qemu.out` is
-still empty, wait and repeat; if no address is printed, see step 18 (dnsmasq).
+still empty, wait and repeat; if no address is printed, see step 19 (dnsmasq).
 
 **2.7 Deploy LegacyGuard and open the dashboard.**
 
@@ -1225,7 +1226,103 @@ in the repository.
 
 ---
 
-## 17. What you built, and its limits
+## 17. Revive your own device: connect real hardware
+
+> **Goal:** take what you built from the simulator to a real old controller.
+> **Time:** depends on your device *(an afternoon on a bench is a realistic start; our estimate)*.
+> **Done when:** the dashboard shows your device's own reading, an out-of-range value is rejected,
+> and a hacked agent cannot open the serial port.
+
+> **Not yet tested with real hardware.** We tested every command in this step on QNX 8.0 (Dec 14,
+> plain and secured image) with our simulator playing the "real" device on a serial-style port, at
+> Modbus address 17 and 9600 baud, 8N1. Real cables, adapters and controllers vary. Work on a bench,
+> with the device doing nothing important, until you have checked each item below.
+
+The same binaries talk to a real device: you only describe it in a profile (step 13) and tell the
+guard which serial port it is on.
+
+**1. Can it be revived?** Answer the five questions of the Level 0 checklist for your device. Two "no"
+answers end the project here: no interface you can reach (1), or no way to describe "safe" as limits (3).
+
+**2. Find out how it talks.** From its manual, write down:
+
+| You need | Example | Profile or link setting |
+|---|---|---|
+| Modbus slave address | 17 | `modbus_address = 17` (1-247; default 1) |
+| Baud rate and data format | 9600, 8 data bits, no parity, 1 stop bit | `serial:/dev/ser1:9600:8N1` |
+| Setpoint register (read-write) | 40001 in the manual = register 0 | `reg_setpoint = 0` |
+| On/off register of the part that must keep running (read-write) | 1 | `reg_actuator = 1` |
+| Measured value register (read-only) | 2 | `reg_measure = 2` |
+| "Running now" register (read-only) | 3 | `reg_running = 3` |
+
+The four registers must lie within 16 of each other (the guard reads them in one request). Manuals
+often number holding registers from 40001; LegacyGuard counts from 0, so 40001 is 0. Without a
+baud rate or format, the guard uses 19200 and 8E1, the defaults of the
+[Modbus serial-line specification](https://www.modbus.org/docs/Modbus_over_serial_line_V1_02.pdf).
+
+LegacyGuard reads holding registers (Modbus function 03) and writes single registers (function 06),
+and expects values as signed 16-bit numbers in **tenths** of the unit (4.5 bar = 45). If your device
+uses other functions, another scale, or 32-bit values, you need a small change in
+[`guard/lg_guard.c`](../guard/lg_guard.c) and [`common/lg_link.c`](../common/lg_link.c): that is beyond
+this codelab.
+
+**3. Connect it.** You need a QNX 8.0 target with a serial port: a board such as a Raspberry Pi 4
+running QNX 8.0 is the simplest. List its ports with `ls /dev/ser*` (`# QNX target`). An RS-485 device
+needs an RS-485 adapter between the board and the device; follow the device manual for the wiring
+(A/B lines and ground) *(we have not tested a specific board or adapter)*.
+
+**4. Write the profile.** Start from [`config/pump.conf`](../config/pump.conf), use the safe limits
+from the device's manual or the site's procedures (not guesses), and add three lines:
+
+```
+# sim: none
+# link: serial:/dev/ser1:9600:8N1
+modbus_address = 17
+```
+
+`# sim: none` tells `run-qnx.sh` not to start a simulator; `# link:` names the port.
+
+**5. First connection.** Before you start the guard, make sure the device's *current* setpoint is
+inside your profile's range: at start-up the guard corrects an unsafe setpoint at once (it writes the nearest safe
+value and logs a TAMPER line), and on a real device that is a real change. Then:
+
+```bash
+# Ubuntu (WSL), or wherever you build
+TARGET=root@<target-ip> ./scripts/deploy.sh
+```
+
+```bash
+# QNX target
+CONF=/data/legacyguard/config/my-device.conf sh /data/legacyguard/scripts/run-qnx.sh
+cat /tmp/lg-guard.log
+```
+
+**Check your work:** `run-qnx.sh` prints `== REAL device on /dev/ser1 (no simulator)` and, on a plain
+image, `ls` shows the port as `crw------- 1 user1` (only the guard may use it); the guard log does
+not say `legacy device does not answer`; the dashboard shows the same reading as the device's own
+display. If the device does not answer: check the address, baud rate, format, wiring and register
+numbers, in that order.
+
+**6. Prove the protections, still on the bench.** On the dashboard, an out-of-range setpoint is
+REJECTED (nothing is sent to the device), and attack 2 ("off") is rejected. Run **attack 3** only
+after the port shows `crw------- 1 user1`: it really tries to open the port, and on a misconfigured
+system it would write 110 to your device. It must show BLOCKED BY QNX (`Permission denied`). Attack 4
+(maintenance port) and `unprotected` mode exist only with the simulator: for a real device,
+`run-qnx.sh unprotected` refuses to start.
+
+**7. On a secured image** (step 14), even root may not change the port's owner, so `run-qnx.sh` says
+the security policy protects the port. Our policy lets `lg_guard_t` reach only the pseudo-terminal
+driver (`devc_pty_t`), not your serial driver. Record what your guard needs with
+`--secpol=open` (step 14), and add the one `channel_connect` rule for the serial driver's type to
+`lg_guard_t` only, never to the agent or plugins *(we have not done this with a real serial driver)*.
+
+**8. Make it the only path.** The guard protects only what goes through it (checklist question 4):
+disconnect or remove every other way to send the device commands, and protect the cable between the
+guard and the device (step 18).
+
+---
+
+## 18. What you built, and its limits
 
 You built a guard that only lets physically sensible commands through, watches the device on a
 real-time thread, restores tampering, isolates the network side and plugins in their own processes,
@@ -1233,7 +1330,8 @@ identifies every caller through the kernel, resists stolen logins, protects diff
 profile (temperature, pressure or flow), and is backed by a QNX security policy. Along the way you wrote
 your own QNX server and client, and protected a device from its spec sheet alone.
 
-Honest limits: the device is simulated; timing under QEMU is indicative only; the cable between guard
+Honest limits: the device is simulated, and the real-device path (step 17) has not been tested with
+real hardware; timing under QEMU is indicative only; the cable between guard
 and device must be physically protected in a real deployment
  (Menth et al., ARES 2026; the authors' PDF link, https://atlas.cs.uni-tuebingen.de/~menth/papers/Menth26i.pdf, was unreachable when we checked on Dec 13 and 14); the guard
 trusts the device's own reading; LegacyGuard speaks only Modbus RTU and protects devices with one
@@ -1247,7 +1345,7 @@ reviewed; this is a prototype, not a certified medical device.
 and the complete-mediation principle behind the design
 ([Saltzer & Schroeder, 1975](https://web.mit.edu/saltzer/www/publications/protection/index.html)).
 
-## 18. Troubleshooting
+## 19. Troubleshooting
 
 Every entry below is a problem we actually hit while building this, with the fix that worked.
 
@@ -1261,6 +1359,7 @@ Every entry below is a problem we actually hit while building this, with the fix
 | `ssh` refuses: "REMOTE HOST IDENTIFICATION HAS CHANGED" | Rebuilding the image creates a new host key | `ssh-keygen -R <target-ip>` |
 | The target's IP changed | Each image rebuild gets a new DHCP lease | `grep -o '192[0-9.]*' /var/lib/libvirt/dnsmasq/virbr0.status \| tail -1` |
 | `ssh: No route to host` after switching between the plain and the secured image | Both images use the same network-card address, so `virbr0.status` lists two leases, and the last one is not always the running VM | Try each address it lists (`ssh root@<each-ip> uname -a`); the one that answers is the running VM |
+| Real device (step 17): `legacy device does not answer on serial:...` in `/tmp/lg-guard.log` | Wrong Modbus address, baud rate, data format, wiring or register numbers | Check them against the device manual, in that order |
 | `deploy.sh`/`run-qnx.sh` say a file or folder is missing after a rebuild | Rebuilding the image wipes `/data` | Deploy again |
 | `scp: dest open ... Failure` | QNX will not overwrite a running program | `sh /data/legacyguard/scripts/run-qnx.sh stop` first |
 | `run-qnx.sh[16]: syntax error: '(' unexpected` (in your own scripts) | The QNX shell rejected a function named `stop` *(cause unverified)* | Use another name (we use `lg_stop`) |

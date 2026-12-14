@@ -282,7 +282,8 @@ sh /data/legacyguard/scripts/attack-demo.sh      <span class="c"># ACCEPTED, REJ
   anchor:'#16-final-challenge-revive-a-greenhouse-controller',
   goal:'Protect a device you have never seen, from its spec sheet alone. No solution to copy; a checker tests it on QNX.',
   learn:`<p>A grower's 2009 irrigation controller <em>(fictional)</em> still waters well, but its maker stopped updating it. Registers 8-11; flow in L/min. The grower needs: setpoint 8-15 L/min, at most 2 L/min per change, 5 s apart; alarms below 5 and above 18 (warnings at 6 and 17); the pump never off remotely; anything above 13 confirmed in the greenhouse; at most 4 remote changes in 12 hours.</p>
-  <p>Write <code>config/greenhouse.conf</code> (the profile builder in Level 6 helps), deploy it, and run the checker on QNX. It sends real requests, the way an attacker would, and prints PASS or FAIL per requirement.</p>`,
+  <p>Write <code>config/greenhouse.conf</code> (the profile builder in Level 6 helps), deploy it, and run the checker on QNX. It sends real requests, the way an attacker would, and prints PASS or FAIL per requirement.</p>
+  <p><b>Then, a real device.</b> Codelab <a href="${CL}#17-revive-your-own-device-connect-real-hardware">step 17</a> connects your own old controller on a real serial port: the same profile plus <code># sim: none</code>, a <code># link: serial:/dev/ser1:9600:8N1</code> line and <code>modbus_address</code>. <em>Tested on QNX with our simulator on a serial-style port, not yet with real hardware.</em></p>`,
   quiz:[],
   lab:'challenge',
   build:{steps:'16', text:'Run the checker on the target:', cmds:`<span class="c"># QNX target</span>

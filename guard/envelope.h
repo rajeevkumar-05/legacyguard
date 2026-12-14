@@ -29,6 +29,7 @@ typedef struct {
     uint16_t reg_measure;          /* RO, signed, unit x10                         */
     uint16_t reg_running;          /* RO, 0/1: actuator running right now          */
     uint16_t reg_first, reg_count; /* derived: one block read covers all four      */
+    uint8_t  modbus_address;       /* the device's Modbus slave address (1-247)    */
     int      low_alarm_enabled;    /* 1 = also alarm when the value is too LOW     */
     int      alarm_low_x10;
     int      warning_low_x10;
