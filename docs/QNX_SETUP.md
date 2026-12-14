@@ -83,7 +83,7 @@ git clone https://github.com/rajeevkumar-05/legacyguard.git ~/legacyguard && cd 
 
 ```bash
 source ~/qnx800/qnxsdp-env.sh
-make              # qcc -Vgcc_ntox86_64 ... -> build/qnx-x86_64/{lg_guard,lg_agent,lg_legacy}
+make              # qcc -Vgcc_ntox86_64 ... -> 6 programs in build/qnx-x86_64/ (lg_guard, lg_agent, ...)
 file build/qnx-x86_64/lg_guard   # "interpreter /usr/lib/ldqnx-64.so.2" = a QNX binary
 ```
 
@@ -215,4 +215,4 @@ Lessons from doing it:
 | QEMU died when the starting command ended | Start it with `setsid nohup` |
 | secpol=secure: agent "cannot listen on port 8080" | Ability removed from a `nonroot` rule also left root; re-added in a root-only rule |
 | secpol=secure: typed process "cannot create /tmp/lg: Operation not permitted" | Added `channel_connect:devb_t` (the disk) to the LegacyGuard types |
-| New IP address after every image rebuild | `scripts/wsl-up.sh` reads the newest DHCP lease |
+| New IP address after every image rebuild | `scripts/wsl-up.sh` tries each DHCP lease for the VM's MAC, newest first |
