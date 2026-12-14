@@ -457,12 +457,12 @@ const f10 = x => (x / 10).toFixed(1);
 LABS.envelope = (el, L) => {
   el.innerHTML = labHead('Safety envelope simulator', 'A JavaScript copy of the guard\'s order of checks: physics (range, step, interval), then the change budget, then one held change at a time, then the confirmation zone. Values come from the repository\'s profiles. Time here is simulated: use the wait buttons.') +
    `<div class="grid2"><label class="f">Device profile<select id="ep">${Object.entries(PRESETS).map(([k, v]) => `<option value="${k}">${esc(v.name)}</option>`).join('')}</select></label>
-    <label class="f">Remote request (<span id="eu">°C</span>)<input id="ev" type="number" step="0.1" value="-32"></label></div>
+    <label class="f"><span>Remote request (<span id="eu">°C</span>)</span><input id="ev" type="number" step="0.1" value="-32"></label></div>
     <div class="row"><button class="b" type="button" id="eSend">Send remote request</button><button class="b alt" type="button" id="eW5">Wait 5 s</button><button class="b alt" type="button" id="eW24">Wait 24 h</button><button class="b alt" type="button" id="eConf">Confirm on site</button><button class="b alt" type="button" id="eRst">Reset</button></div>
     <div class="out" id="eout"><span class="small">Try 110, then a big step, then a value near the limit.</span></div>
-    <table class="small" style="margin-top:10px"><tbody><tr><td>Approved setpoint</td><td id="eA"></td><td>Simulated time</td><td id="eT"></td></tr>
-    <tr><td>Remote changes in window</td><td id="eB"></td><td>Held for on-site confirm</td><td id="eH"></td></tr>
-    <tr><td>Safe range / max step</td><td id="eR"></td><td>Confirmation above</td><td id="eC"></td></tr></tbody></table>`;
+    <table class="small" style="margin-top:10px"><tbody><tr><td>Approved setpoint</td><td id="eA"></td></tr><tr><td>Simulated time</td><td id="eT"></td></tr>
+    <tr><td>Remote changes in window</td><td id="eB"></td></tr><tr><td>Held for on-site confirm</td><td id="eH"></td></tr>
+    <tr><td>Safe range / max step</td><td id="eR"></td></tr><tr><td>Confirmation above</td><td id="eC"></td></tr></tbody></table>`;
   let P, st;
   const $ = id => el.querySelector('#' + id);
   const reset = () => { P = PRESETS[$('ep').value]; st = { app: P.start, last: 0, now: 100000, changes: [], held: null }; $('eu').textContent = P.unit; $('ev').value = f10(P.start - P.step >= P.min ? P.start - P.step : P.start); draw(); };
