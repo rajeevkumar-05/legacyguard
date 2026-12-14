@@ -140,5 +140,5 @@ to be your original work product, the result of your ideas and creativity, and s
 winners' "role in the creation of the Submission" is verified. Being open is the safer choice (our
 opinion). Suggested line, edit or delete as you decide:)_
 
-LegacyGuard's idea, scope and design decisions are mine; I built it with an AI coding assistant
+LegacyGuard's idea, scope and design decisions are ours (the team); we built it with an AI coding assistant
 (Anthropic's Claude), and every part was compiled with `qcc` and tested on QNX 8.0.
