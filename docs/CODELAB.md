@@ -435,7 +435,9 @@ argument"). Don't forget `continue`, or the server will also add it.
 
 </details>
 
-Rebuild, copy and restart the server (`slay mp_server`, then `/data/mp_server &`), then:
+Stop the old server first (`# QNX target`: `slay mp_server`; QNX won't let you overwrite a program
+that is still running), rebuild and copy the new one (`# Ubuntu (WSL)`: the `qcc` and `scp` lines from
+above), start it again (`# QNX target`: `/data/mp_server &`), then:
 
 ```bash
 # QNX target
@@ -761,9 +763,11 @@ give yours different names to avoid clashing with it:
    `/tmp/lg/my-export.csv`.
 2. Give it its own uid, **1006** (`user6`; 1001-1005 are taken by the guard, agent, alarm plugin,
    on-site panel and the reference CSV plugin), and add `1006 read my-csv` to `config/access.conf`.
-3. Add a build rule to the `Makefile` (copy the `lg_plugin_csv` one), and a start line to
-   `scripts/run-qnx.sh` next to `lg_plugin_csv`'s. Use `if [ -x ... ]; then ... & fi`, not
-   `[ -x ... ] && ... &`: the second form keeps an SSH session open.
+3. Add a build rule to the `Makefile` (copy the `lg_plugin_csv` one, and add `$(BIN)/my_csv` to the
+   `qnx:` line), and two things to `scripts/run-qnx.sh`: `my_csv` in the `slay` list near the top (so a
+   restart stops the old copy), and a start line next to `lg_plugin_csv`'s. Use
+   `if [ -x ... ]; then ... & fi`, not `[ -x ... ] && ... &`: the second form keeps an SSH session
+   open. `deploy.sh` copies every program `make` built, yours included.
 4. Build and deploy (`# Ubuntu (WSL)`): `make && TARGET=root@<target-ip> ./scripts/deploy.sh`, then
    restart LegacyGuard (`# QNX target`: `sh /data/legacyguard/scripts/run-qnx.sh`).
 5. If you later do step 14, come back: your plugin then needs its own security type, exactly like
@@ -1084,7 +1088,7 @@ field. The first two look like this (full output in [`docs/evidence/03-attacks.t
 
 ```
 $ POST /api/setpoint?c=-32
-{"ok":true,"verdict":"ACCEPTED","reason":"within envelope","path":"agent -> guard -> device"}
+{"ok":true,"verdict":"ACCEPTED","reason":"within change budget (0 of 3 used)","path":"agent -> guard -> device"}
 
 $ POST /api/setpoint?c=110
 {"ok":false,"verdict":"REJECTED","reason":"setpoint 110.0 C is outside the safe range [-40.0, -25.0] C ..."}
@@ -1256,6 +1260,7 @@ Every entry below is a problem we actually hit while building this, with the fix
 | The QNX VM stops when you close the terminal | QEMU was tied to that shell | Start it with `setsid nohup mkqnximage --run=-h --noprompt ... < /dev/null &` |
 | `ssh` refuses: "REMOTE HOST IDENTIFICATION HAS CHANGED" | Rebuilding the image creates a new host key | `ssh-keygen -R <target-ip>` |
 | The target's IP changed | Each image rebuild gets a new DHCP lease | `grep -o '192[0-9.]*' /var/lib/libvirt/dnsmasq/virbr0.status \| tail -1` |
+| `ssh: No route to host` after switching between the plain and the secured image | Both images use the same network-card address, so `virbr0.status` lists two leases, and the last one is not always the running VM | Try each address it lists (`ssh root@<each-ip> uname -a`); the one that answers is the running VM |
 | `deploy.sh`/`run-qnx.sh` say a file or folder is missing after a rebuild | Rebuilding the image wipes `/data` | Deploy again |
 | `scp: dest open ... Failure` | QNX will not overwrite a running program | `sh /data/legacyguard/scripts/run-qnx.sh stop` first |
 | `run-qnx.sh[16]: syntax error: '(' unexpected` (in your own scripts) | The QNX shell rejected a function named `stop` *(cause unverified)* | Use another name (we use `lg_stop`) |

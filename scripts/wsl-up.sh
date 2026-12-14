@@ -36,10 +36,13 @@ MAC=$(grep -o 'mac=[0-9a-f:]*' output/build/qemu_options 2>/dev/null | head -1 |
 echo -n "== waiting for the target"
 IP=""
 for _ in $(seq 1 60); do
-    # newest DHCP lease for our MAC (rebuilding the image gives the VM a new lease)
-    IP=$(grep -B1 -i "${MAC:-52:54}" /var/lib/libvirt/dnsmasq/virbr0.status 2>/dev/null | grep -o '192[0-9.]*' | tail -1)
-    if [ -n "$IP" ] && ssh $SSHOPT root@"$IP" true 2>/dev/null; then break; fi
-    IP=""; echo -n "."; sleep 2
+    # DHCP leases for our MAC, newest first. There can be several: rebuilding the image, or
+    # switching between images that share a MAC, gives a new lease, so try each one.
+    for c in $(grep -B1 -i "${MAC:-52:54}" /var/lib/libvirt/dnsmasq/virbr0.status 2>/dev/null | grep -o '192[0-9.]*' | tac); do
+        if ssh $SSHOPT root@"$c" true 2>/dev/null; then IP=$c; break; fi
+    done
+    [ -n "$IP" ] && break
+    echo -n "."; sleep 2
 done
 echo
 [ -z "$IP" ] && { echo "target did not come up; see $IMG/output/qemu.out"; exit 1; }

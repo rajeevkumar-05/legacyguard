@@ -1,0 +1,92 @@
+Codelab walkthrough on QNX 8.0 (QEMU), Dec 14 2026: every codelab command run as a reader would, and
+its output compared with what docs/CODELAB.md promises. Unedited script output.
+
+Part 1: hardened image (secpol=secure). 47 passed, 2 failed:
+  - [2.5] cosmetic: qcc -V prints a TAB before "(default)", the codelab shows a space.
+  - [15] the codelab showed the old accept reason "within envelope"; since the change budget was added
+    the guard says "within change budget (0 of 3 used)". The codelab was corrected after this run.
+Part 2: plain image (no policy), including the step-11 "add your own plugin" exercise: 18 passed, 0 failed.
+
+===================== Part 1: hardened image =====================
+== hardened target 192.168.122.156, Mon Dec 14 10:16:59 UTC 2026
+FAIL  [2.5] qcc -V lists the default compiler
+      expected /12\.2\.0,gcc_ntox86_64 \(default\)/
+      got: cc: targets available in /home/rajee/qnx800/host/linux/x86_64/etc/qcc: 	12.2.0,gcc_ntoaarch64le_cxx 	12.2.0,gcc_ntox86_64_cxx 	12.2.0,gcc_ntoaarch64le_gpp 	12.2.0,gcc_ntox86_64	(default) 	12.2.0,gcc_ntox86_64_gpp 	12.2.0,gcc_ntoaarch64le
+PASS  [2.5] make prints one qcc line per program (6)
+PASS  [2.5] ls build/qnx-x86_64
+PASS  [2.6] qemu.out shows start-up
+PASS  [2.8] ssh uname -a
+PASS  [5] ls -lL /tmp/lg/serial0
+PASS  [6] ls -l /dev/name/local/
+PASS  [7] dashboard lists callers with uid and access
+PASS  [8] attack 1 (110 C) REJECTED, outside the safe range
+PASS  [9] pidin: a guard thread at 30f
+PASS  [9] attack 4 (back door): tamper restores 1
+PASS  [9] worst wake-up delay is reported
+PASS  [10] attack 3 (agent opens device link) BLOCKED BY QNX
+PASS  [10] attack 5 (agent opens a socket) BLOCKED BY QNX
+PASS  [11] try-write -31 DENIED (crash-after added so it stops)
+PASS  [11] crash: Memory fault, exit code 139
+PASS  [11] dashboard keeps working after the crash
+PASS  [11] csv-export plugin writes /tmp/lg/export.csv
+PASS  [12] attack 6 (-27.5 C) PENDING
+PASS  [12] panel status
+PASS  [12] panel confirm -27.5
+PASS  [12] attack 7: a further change is REJECTED, budget used up
+PASS  [12] possible-misuse notification
+PASS  [13] platelet dashboard relabels
+PASS  [13] platelet 110 rejected
+PASS  [13] platelet 25 rejected
+PASS  [13] platelet 19 rejected
+PASS  [13] platelet agitator off rejected
+PASS  [13] curl back door 18, grep TAMPER
+PASS  [13] pump dashboard: name and unit
+PASS  [13] pump attack 1 in bar
+PASS  [13] pump attack 2
+PASS  [13] pump attack 6 (4.5 bar) PENDING
+PASS  [13x] my-redcell guard runs
+PASS  [13x] 8 C rejected
+PASS  [13x] 1 C rejected
+PASS  [13x] a 1.5 C jump rejected (step)
+PASS  [13x] 4.5 C accepted
+PASS  [13x] curl back door 10 restored
+PASS  [14] pidin -f an_ shows types
+PASS  [14] ls -l /proc/boot/secpol.bin
+PASS  [14] mp_server refused on the secure image
+PASS  [14] secpolcompile checks the repo policy
+PASS  [15] run-qnx.sh starts everything
+FAIL  [15] attack-demo: -32 ACCEPTED, exact JSON
+      expected /\$ POST /api/setpoint\?c=-32 \{"ok":true,"verdict":"ACCEPTED","reason":"within envelope","path":"agent -> guard -> device"\}/
+      got: $ POST /api/setpoint?c=-32 {"ok":true,"verdict":"ACCEPTED","reason":"within change budget (0 of 3 used)","path":"agent -> guard -> device"}  $ POST /api/setpoint?c=110 {"ok":false,"verdict":"REJECTED","reason":"setpoint 110.0 C is outside the safe range [-40.0, -25.0] C for profile 'fresh-frozen-pla
+PASS  [15] attack-demo: 110 REJECTED
+PASS  [15] attack-demo: then REJECTED, BLOCKED, BLOCKED
+PASS  [15] audit ends with TAMPER ... restored to -32.0 C
+PASS  [15] unprotected: freezer warms past -25 C
+== 47 passed, 2 failed
+
+===================== Part 2: plain image =====================
+== plain target 192.168.122.156 (no-policy)
+PASS  [3] ssh /data/hello
+PASS  [3] file hello: QNX interpreter
+PASS  [4] codelab_counter in /dev/name/local
+PASS  [4] totals 5, 8, 18; uid 1001 for user1
+PASS  [4] server line for user1
+slay: Unable to find process 'mp_server'
+PASS  [4x] 500 refused: MsgSend: Invalid argument
+PASS  [4x] then 7 is added: total is now 7
+Makefile:2
+scripts/run-qnx.sh:3
+PASS  [11x] make builds my_csv
+Deployed to root@192.168.122.156:/data/legacyguard. On the target run:  sh /data/legacyguard/scripts/run-qnx.sh
+PASS  [11x] deploy.sh copies it
+PASS  [11x] /tmp/lg/my-export.csv grows
+PASS  [11x] dashboard lists my-csv, read-only
+PASS  [11x] restart stops the old copy (one my_csv)
+PASS  [5] ls -lL /tmp/lg/serial0
+PASS  [10] attack 3 on plain image: Permission denied
+PASS  [10] attack 5: socket() Operation not permitted
+PASS  [11] try-write -31 DENIED (no prefix)
+PASS  [11] crash: Memory fault and exit code 139
+PASS  [11] next change still ACCEPTED after the crash
+== back on the hardened image at 192.168.122.157: /proc/boot/secpol.bin
+== 18 passed, 0 failed

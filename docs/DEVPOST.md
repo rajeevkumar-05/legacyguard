@@ -2,6 +2,7 @@
 
 **Project name:** LegacyGuard
 **Tagline:** Physics-aware protection for devices that can't protect themselves
+**Elevator pitch (200 max):** Lets legacy devices stay online instead of being cut off: a QNX 8 guard rejects physically unsafe commands, contains hacked processes, and holds risky changes for on-site confirmation.
 **Category:** Robotics & Medical
 **Repository:** https://github.com/rajeevkumar-05/legacyguard
 **Video:** _(paste the public YouTube link)_
@@ -25,13 +26,19 @@ Such devices are hard to fix: 1 in 5 connected medical devices run unsupported o
 ([TechTarget, Armis data](https://www.techtarget.com/healthtechsecurity/news/366594354/1-in-5-Connected-Medical-Devices-Run-On-Unsupported-Operating-Systems)),
 and legacy protocols such as Modbus have no authentication
 ([Help Net Security on CISA guidance](https://www.helpnetsecurity.com/2026/02/13/cisa-secure-ot-communication-protocols/)).
-Replacing working equipment just to secure it is expensive and adds to electronic waste. We wanted to
-protect it where it stands.
+Replacing working equipment just to secure it is expensive and adds to electronic waste. The other way
+out, unplugging it from the network, costs remote monitoring, alarms and remote adjustment. We wanted to
+protect it where it stands, and keep it connected.
 
 ## What it does
 
 LegacyGuard is a QNX 8.0 guardian that sits between an old controller and the network.
 **The network can only request; only LegacyGuard can act, and only if the change is physically safe.**
+
+**The device stays connected instead of being cut off.** It keeps its network link and keeps working;
+only commands that are physically unsafe, over the change budget or from the wrong process are stopped.
+In the demo the freezer stays online through every attack; with the guard turned off, the same attacks
+warm it past -25 °C.
 
 - **Physics-aware checks:** every command is tested against the device's safety envelope (range, step,
   rate, no remote compressor-off). 110 °C is rejected whoever sends it.
@@ -60,8 +67,8 @@ LegacyGuard is a QNX 8.0 guardian that sits between an old controller and the ne
 - **Target:** QNX 8.0 x86_64 on **QEMU** (KVM), image built with `mkqnximage`
   (`--secpol=secure`, secure procfs), running inside WSL2 Ubuntu 24.04 on a Windows 11 laptop
 - **Toolchain:** `qcc -Vgcc_ntox86_64` (GCC 12.2.0), C11
-- Four processes (guard, untrusted web agent, read-only alarm plugin, simulated legacy controller) plus an
-  on-site panel tool, talking by QNX message passing; dashboard served by the agent.
+- Five processes (guard, untrusted web agent, alarm plugin, read-only CSV-export plugin, simulated legacy
+  controller) plus an on-site panel tool, talking by QNX message passing; dashboard served by the agent.
 
 **Where QNX is used (files and functions for reviewers):**
 
@@ -76,7 +83,7 @@ LegacyGuard is a QNX 8.0 guardian that sits between an old controller and the ne
 
 **Proof it runs on QNX 8.0:** `docs/evidence/` holds unedited terminal transcripts from the target
 (`qcc` build, `uname`, `pidin`, every attack, plugins and policy tests) and dashboard screenshots. The
-full regression (37 checks) passes on the target.
+full regression (48 checks) and all 55 unit checks pass on the target.
 
 ## Challenges we ran into
 
@@ -93,7 +100,7 @@ full regression (37 checks) passes on the target.
 - A working, non-trivial system on real QNX 8.0, with a security policy, tested end to end.
 - Protection that does not depend on trusting credentials: physics first, then budget and on-site
   confirmation.
-- One guard for different devices, by profile: temperature, pressure or flow.
+- One guard for different devices, by profile: temperature or pressure.
 - A codelab whose every command and output we ran on QNX 8.0, ending in a challenge with an automatic
   checker and no published solution.
 
@@ -119,7 +126,8 @@ Step-by-step setup on Windows 11 (WSL2 + QEMU): `docs/QNX_SETUP.md`; one-command
 ## Honest limits
 
 The legacy device is simulated with a time-accelerated thermal model; timing measured in a VM is
-indicative only; the demo image keeps `mkqnximage`'s default passwords; root is trusted.
+indicative only; the plasma freezer and platelet incubator profiles follow
+real storage rules, but the pump is fictional; only Modbus RTU is supported; the demo image keeps `mkqnximage`'s default passwords; root is trusted.
 
 ## Built with
 

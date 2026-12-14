@@ -176,7 +176,7 @@ const LEVELS = [
 qcc -Vgcc_ntox86_64 -o hello hello.c
 scp hello root@&lt;target-ip&gt;:/data/hello
 ssh root@&lt;target-ip&gt; /data/hello
-<span class="c">Hello from QNX: pid ..., uid 0, ...</span>`},
+<span class="c">Hello from QNX 8.0.0 on x86pc</span>`},
   done:'My hello program printed "Hello from QNX" on the target, and the dashboard opens at localhost:8080.' },
 
 { id:'l2', n:'Level 2', title:'Processes that talk', medal:'📨', badge:'Messenger', time:'30 min', steps:'4',
@@ -491,7 +491,7 @@ LABS.envelope = (el, L) => {
     if (st.held !== null) return show('bad', 'REJECTED', `a change to ${f10(st.held)} ${P.unit} is already waiting for on-site confirmation: it must be confirmed, cancelled or expire first`);
     if (req > P.confirm) { st.held = req; draw(); return show('warn', 'PENDING', `${f10(req)} ${P.unit} is above ${f10(P.confirm)} ${P.unit}: held until someone at the device confirms it (expires after 2 min)`); }
     st.app = req; st.last = st.now; st.changes.push(st.now); draw();
-    show('good', 'ACCEPTED', 'within envelope');
+    show('good', 'ACCEPTED', P.budget ? `within change budget (${used() - 1} of ${P.budget} used)` : 'within envelope');
   };
   $('eW5').onclick = () => { st.now += 5000; draw(); };
   $('eW24').onclick = () => { st.now += 86400000; st.held = null; draw(); show('', 'A day later', 'The budget window has moved on; any held change expired long ago.'); };

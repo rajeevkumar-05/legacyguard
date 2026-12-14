@@ -8,6 +8,12 @@ blood-plasma freezer controller; the same binaries also protect a platelet incub
 each described by a device profile. The network can only *request* changes. Only
 LegacyGuard can *act* on the device, and only if the change is physically safe.
 
+**Stay connected instead of being cut off.** Without a guard, the choice for an unpatchable device is to
+take it off the network (and lose remote monitoring, alarms and remote adjustment) or leave it exposed.
+LegacyGuard removes that choice: the device keeps its network connection and keeps working, and only
+commands that are physically unsafe, over budget or from the wrong process are stopped. In the demo, the
+freezer stays online through every attack; with the guard turned off, the same attacks warm it past -25 °C.
+
 > **QNX version:** QNX Software Development Platform (SDP) **8.0**
 > **Target:** QNX 8.0 **x86_64 on QEMU** (also builds for `aarch64le`, e.g. Raspberry Pi 4/5)
 > **Toolchain:** QNX **`qcc`** (`-Vgcc_ntox86_64`), from the SDP 8.0 host tools

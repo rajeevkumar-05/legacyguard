@@ -7,7 +7,8 @@ TARGET=${TARGET:?set TARGET=user@host of the QNX target}
 ARCH=${QNX_ARCH:-x86_64}
 DEST=${DEST:-/data/legacyguard}
 ssh "$TARGET" "mkdir -p $DEST/bin $DEST/web $DEST/config $DEST/scripts"
-scp build/qnx-$ARCH/lg_guard build/qnx-$ARCH/lg_agent build/qnx-$ARCH/lg_legacy build/qnx-$ARCH/lg_plugin_alarm build/qnx-$ARCH/lg_plugin_csv build/qnx-$ARCH/lg_panel "$TARGET:$DEST/bin/"
+# every program "make" built, including plugins you add yourself (codelab step 11)
+scp build/qnx-$ARCH/* "$TARGET:$DEST/bin/"
 scp web/index.html "$TARGET:$DEST/web/"
 scp config/*.conf "$TARGET:$DEST/config/"
 scp scripts/run-qnx.sh scripts/attack-demo.sh scripts/panel-qnx.sh scripts/check-challenge.sh "$TARGET:$DEST/scripts/"
