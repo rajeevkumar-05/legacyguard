@@ -1231,7 +1231,7 @@ your own QNX server and client, and protected a device from its spec sheet alone
 
 Honest limits: the device is simulated; timing under QEMU is indicative only; the cable between guard
 and device must be physically protected in a real deployment
-([Menth et al., ARES 2026](https://atlas.cs.uni-tuebingen.de/~menth/papers/Menth26i.pdf)); the guard
+ (Menth et al., ARES 2026; the authors' PDF link, https://atlas.cs.uni-tuebingen.de/~menth/papers/Menth26i.pdf, was unreachable when we checked on Dec 13 and 14); the guard
 trusts the device's own reading; LegacyGuard speaks only Modbus RTU and protects devices with one
 controlled value (other protocols, or devices with several coupled values, need more code); the pump and
 greenhouse devices are fictional; the base-system rules in the policy are the generated ones, not

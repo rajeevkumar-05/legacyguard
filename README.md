@@ -218,7 +218,7 @@ The submission is the QNX build above.
 - LegacyGuard speaks **Modbus RTU** only. Devices with other protocols need their own adapter code.
 - In a real deployment, the cable between guard and device must be physically protected; a gateway cannot
   secure the legacy link by itself
-  ([Tübingen](https://atlas.cs.uni-tuebingen.de/~menth/papers/Menth26i.pdf)).
+   (Menth et al., ARES 2026; the authors' PDF link, https://atlas.cs.uni-tuebingen.de/~menth/papers/Menth26i.pdf, was unreachable when we checked on Dec 13 and 14).
 - Timing measured under QEMU is indicative, not a hard real-time guarantee.
 - Commands *inside* the envelope are allowed by design: the goal is physical safety, not blocking every change.
 - This is a hackathon prototype, not a certified medical device.

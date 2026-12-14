@@ -269,7 +269,7 @@ footer{font-size:14px;color:var(--muted)}
   <ul class="limits">
    <li>The freezer is <b>simulated</b>, with a time-accelerated thermal model. LegacyGuard itself is real code running on QNX 8.0.</li>
    <li>Timing measured in a virtual machine is indicative, not a hard real-time guarantee.</li>
-   <li>In a real site, the cable between guard and freezer must be physically protected (<a href="https://atlas.cs.uni-tuebingen.de/~menth/papers/Menth26i.pdf">Menth et al.</a>).</li>
+   <li>In a real site, the cable between guard and freezer must be physically protected (Menth et al., ARES 2026; the PDF link on the authors' site was unreachable on Dec 13-14).</li>
    <li>Root is trusted, and the demo VM keeps <code>mkqnximage</code>'s default passwords.</li>
    <li>The security policy's rules for the base QNX system were generated, not hand-reviewed; only the LegacyGuard rules were reviewed.</li>
    <li>Not yet deployable as is: it needs a physical guard box, testing with real device models, its own temperature sensor (today it trusts the device's reading), user accounts and HTTPS, and safety/security certification.</li>
