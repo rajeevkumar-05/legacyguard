@@ -7,7 +7,7 @@
 **Repository:** https://github.com/rajeevkumar-05/legacyguard
 **Video:** _(paste the public YouTube link)_
 **Codelab (Best Codelab/Tutorial):** https://github.com/rajeevkumar-05/legacyguard/blob/main/docs/CODELAB.md
-**Interactive companion (LegacyGuard Academy):** `docs/academy/index.html` _(paste its hosted link once it has one)_
+**Interactive companion (LegacyGuard Academy):** https://rajeevkumar-05.github.io/legacyguard/academy/
 
 ---
 

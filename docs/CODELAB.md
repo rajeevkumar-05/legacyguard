@@ -62,6 +62,9 @@ estimates.)*
 Every command and output below was run on QNX SDP 8.0.5 and a QNX 8.0 QEMU target on Dec 12-13, 2026.
 If something goes wrong, see [step 19: Troubleshooting](#19-troubleshooting).
 
+**Interactive companion.** [LegacyGuard Academy](https://rajeevkumar-05.github.io/legacyguard/academy/) follows the same levels in your browser, with
+quizzes, labs (clearly marked as simulations) and progress badges.
+
 **Get the code.** Everything this codelab refers to is in one public repository:
 <https://github.com/rajeevkumar-05/legacyguard> (MIT licence). You will clone it in step 2. File names
 in this codelab (such as `guard/lg_guard.c`) are relative to that folder, and the links open the files

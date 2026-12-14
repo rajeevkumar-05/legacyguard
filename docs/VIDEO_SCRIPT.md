@@ -24,8 +24,8 @@ In Ubuntu 24.04:
 ```
 
 - Window 1: `http://localhost:8080/` in a browser at full screen (zoom so all three columns fit).
-- Window 2: the Academy page, `C:\Users\rajee\legacyguard\docs\academy\index.html`, at full screen
-  (or its GitHub Pages link once Pages is on). Switch windows with Alt+Tab.
+- Window 2: the Academy page, https://rajeevkumar-05.github.io/legacyguard/academy/ (or the local file
+  `C:\Users\rajee\legacyguard\docs\academy\index.html`), at full screen. Switch windows with Alt+Tab.
 - Window 3: one Ubuntu terminal logged in to the target: `ssh root@<target-ip>` (wsl-up.sh prints the IP).
 - If you have clicked attacks before recording, restart for a clean audit log and budget:
   `sh /data/legacyguard/scripts/run-qnx.sh` on the target.

@@ -20,8 +20,8 @@ freezer stays online through every attack; with the guard turned off, the same a
 > **Category:** Robotics & Medical
 
 **Learn to build it:** [codelab](docs/CODELAB.md) (8 levels, checks with hidden answers, and a final
-challenge checked on QNX) · [LegacyGuard Academy](docs/academy/index.html) (interactive companion: one HTML
-file, open it in any browser) · **Proof it runs on QNX 8.0:** [evidence](docs/evidence/README.md) ·
+challenge checked on QNX) · [LegacyGuard Academy](https://rajeevkumar-05.github.io/legacyguard/academy/) (interactive companion in your
+browser: quizzes, labs, badges; also [`docs/academy/index.html`](docs/academy/index.html) offline) · **Proof it runs on QNX 8.0:** [evidence](docs/evidence/README.md) ·
 **Set it up yourself:** [QNX setup guide](docs/QNX_SETUP.md)
 
 ---
