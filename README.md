@@ -142,7 +142,7 @@ panel/    lg_panel: the on-site confirmation panel (simulated button at the devi
 config/   device profiles (plasma freezer, platelet incubator, vaccine fridge, red-cell fridge, water pump), access table, QNX security policy
 scripts/  run on QNX, deploy, attack replay, host test, codelab challenge checker
 tests/    unit tests (safety envelope, Modbus framing)
-docs/     plan, QNX setup guide, codelab (docs/codelab: mini-lab sources), academy (interactive companion)
+docs/     QNX setup guide, codelab (docs/codelab: mini-lab sources), academy (interactive companion)
 ```
 
 ## Build (QNX 8.0)
@@ -153,7 +153,8 @@ supported x86_64 host (Windows 11, Ubuntu 22.04/24.04 or RHEL 9).
 ```bash
 git clone https://github.com/rajeevkumar-05/legacyguard.git && cd legacyguard
 source ~/qnx800/qnxsdp-env.sh        # path depends on your SDP install
-make                                  # builds build/qnx-x86_64/{lg_guard,lg_agent,lg_legacy} with qcc
+make                                  # builds 6 programs in build/qnx-x86_64/ with qcc: lg_guard, lg_agent,
+                                      # lg_legacy, lg_plugin_alarm, lg_plugin_csv, lg_panel
 ```
 
 For a 64-bit ARM target (e.g. Raspberry Pi): `make QNX_ARCH=aarch64le`.
