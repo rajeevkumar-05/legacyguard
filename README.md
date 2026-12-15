@@ -19,6 +19,8 @@ freezer stays online through every attack; with the guard turned off, the same a
 > **Toolchain:** QNX **`qcc`** (`-Vgcc_ntox86_64`), from the SDP 8.0 host tools
 > **Category:** Robotics & Medical
 
+**Demo video (2:56):** <https://youtu.be/UopHlDcLVDA>
+
 **Learn to build it:** [codelab](docs/CODELAB.md) (8 levels, checks with hidden answers, and a final
 challenge checked on QNX) · [LegacyGuard Academy](https://rajeevkumar-05.github.io/legacyguard/academy/) (interactive companion in your
 browser: quizzes, labs, badges; also [`docs/academy/index.html`](docs/academy/index.html) offline) · **Proof it runs on QNX 8.0:** [evidence](docs/evidence/README.md) ·
